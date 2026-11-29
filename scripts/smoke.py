@@ -1,4 +1,5 @@
-﻿"""Standalone smoke test for SchemaSentinel using only the Python standard library."""
+#!/usr/bin/env python3
+"""Standalone smoke test for SchemaSentinel using only the Python standard library."""
 
 from __future__ import annotations
 
@@ -9,14 +10,23 @@ import sys
 import time
 import uuid
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 from urllib import error, request
-
 
 DEFAULT_TIMEOUT_SECONDS = 300
 SCAN_TIMEOUT_SECONDS = 180
 POLL_INTERVAL_SECONDS = 3
 REQUIRED_CATEGORIES = {"indexes", "design", "data_quality", "pii", "performance", "maintenance"}
+REQUIRED_COMPOSE_SERVICES = {
+    "api",
+    "frontend",
+    "metadata-db",
+    "redis",
+    "worker",
+    "demo-postgres",
+    "demo-mysql",
+}
 REPORT_FORMATS = ("html", "pdf", "xlsx")
 CONTENT_TYPE_PREFIXES = {
     "html": "text/html",
@@ -43,7 +53,7 @@ def log(message: str) -> None:
     print(f"[smoke] {message}", flush=True)
 
 
-def fail(message: str) -> "None":
+def fail(message: str) -> None:
     """Raise a SmokeError with a clear message."""
     raise SmokeError(message)
 
@@ -127,6 +137,20 @@ def expect_status(response: HttpResponse, expected: int, *, context: str) -> Any
     return decode_json_response(response, context=context)
 
 
+def compose_service_name(service: dict[str, Any]) -> str:
+    """Return the compose service name from a ps entry."""
+    for key in ("Service", "service"):
+        value = service.get(key)
+        if isinstance(value, str) and value:
+            return value
+    name = str(service.get("Name") or service.get("name") or "")
+    name = name.removeprefix("schemasentinel-")
+    prefix, separator, suffix = name.rpartition("-")
+    if separator and suffix.isdigit():
+        return prefix
+    return name
+
+
 def parse_compose_ps(output: str) -> list[dict[str, Any]]:
     """Parse docker compose ps --format json output."""
     stripped = output.strip()
@@ -162,7 +186,7 @@ def compose_services_healthy(required_services: set[str]) -> tuple[bool, str]:
     services = parse_compose_ps(completed.stdout)
     by_name: dict[str, dict[str, Any]] = {}
     for service in services:
-        name = str(service.get("Name") or service.get("Service") or service.get("name") or "")
+        name = compose_service_name(service)
         if name:
             by_name[name] = service
     missing = sorted(required_services - set(by_name))
@@ -365,8 +389,16 @@ def assert_scan_quality(scan: dict[str, Any], findings: list[dict[str, Any]]) ->
     return categories
 
 
-def create_and_download_report(base_url: str, token: str, scan_id: str, report_format: str) -> None:
-    """Create a report, download it, and validate its content."""
+def create_and_download_report(
+    base_url: str,
+    token: str,
+    scan_id: str,
+    report_format: str,
+    *,
+    engine: str,
+    artifacts_dir: Path,
+) -> dict[str, Any]:
+    """Create a report, download it, validate it, and save it as an artifact."""
     create_response = http_request(
         "POST",
         f"{base_url}/api/v1/scans/{scan_id}/reports",
@@ -397,10 +429,24 @@ def create_and_download_report(base_url: str, token: str, scan_id: str, report_f
             f"Report {report_id} ({report_format}) content-type mismatch: "
             f"expected prefix {expected_prefix}, got {content_type}"
         )
+    artifact_path = artifacts_dir / f"{engine}_{scan_id}_{report_format}.{report_format}"
+    artifact_path.parent.mkdir(parents=True, exist_ok=True)
+    artifact_path.write_bytes(download_response.body)
     log(
         f"Report {report_format} for scan {scan_id} ok: "
-        f"id={report_id} bytes={len(download_response.body)} content-type={content_type or 'missing'}"
+        f"id={report_id} bytes={len(download_response.body)} content-type={content_type or 'missing'} "
+        f"artifact={artifact_path}"
     )
+    return {
+        "format": report_format,
+        "report_id": report_id,
+        "bytes": len(download_response.body),
+        "content_type": content_type or None,
+        "path": str(artifact_path),
+    }
+
+
+
 
 def validate_combined_categories(category_sets: list[set[str]]) -> None:
     """Ensure required categories are present across scans."""
@@ -423,6 +469,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         help="Run docker compose down -v after the smoke test",
     )
     parser.add_argument(
+        "--no-start",
+        action="store_true",
+        help="Use an already running stack instead of starting Docker Compose",
+    )
+    parser.add_argument(
         "--base-url",
         default="http://localhost:8000",
         help="Base URL for the API",
@@ -433,6 +484,16 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         default=DEFAULT_TIMEOUT_SECONDS,
         help="Timeout in seconds for compose and HTTP health checks",
     )
+    parser.add_argument(
+        "--artifacts-dir",
+        default="artifacts/smoke-reports",
+        help="Directory for downloaded HTML, PDF and XLSX reports",
+    )
+    parser.add_argument(
+        "--summary-json",
+        default="artifacts/smoke-summary.json",
+        help="Path for the JSON smoke summary",
+    )
     return parser.parse_args(argv)
 
 
@@ -440,51 +501,94 @@ def main(argv: list[str]) -> int:
     """Run the end-to-end smoke flow."""
     args = parse_args(argv)
     base_url = str(args.base_url).rstrip("/")
+    artifacts_dir = Path(args.artifacts_dir)
+    summary_path = Path(args.summary_json)
+    artifacts_dir.mkdir(parents=True, exist_ok=True)
+    summary_path.parent.mkdir(parents=True, exist_ok=True)
     started = time.time()
     scan_summaries: list[str] = []
+    scan_records: list[dict[str, Any]] = []
     try:
-        docker_compose_up()
-        wait_for_compose_health({"api-1", "frontend-1", "metadata-db-1"}, args.timeout)
+        if not args.no_start:
+            docker_compose_up()
+        wait_for_compose_health(REQUIRED_COMPOSE_SERVICES, args.timeout)
         wait_for_http_health(f"{base_url}/health", args.timeout)
 
         token, org_id = register_user(base_url)
         connections = [
-            create_connection(
-                base_url,
-                token,
-                org_id,
-                name="Demo Postgres",
-                engine="postgres",
-                host="demo-postgres",
-                port=5432,
-                database_name="demo",
+            (
+                "postgres",
+                create_connection(
+                    base_url,
+                    token,
+                    org_id,
+                    name="Demo Postgres",
+                    engine="postgres",
+                    host="demo-postgres",
+                    port=5432,
+                    database_name="demo",
+                ),
             ),
-            create_connection(
-                base_url,
-                token,
-                org_id,
-                name="Demo MySQL",
-                engine="mysql",
-                host="demo-mysql",
-                port=3306,
-                database_name="demo",
+            (
+                "mysql",
+                create_connection(
+                    base_url,
+                    token,
+                    org_id,
+                    name="Demo MySQL",
+                    engine="mysql",
+                    host="demo-mysql",
+                    port=3306,
+                    database_name="demo",
+                ),
             ),
         ]
 
         category_sets: list[set[str]] = []
-        for connection_id in connections:
+        for engine, connection_id in connections:
             scan_id = launch_scan(base_url, token, connection_id)
             scan = poll_scan(base_url, token, scan_id, SCAN_TIMEOUT_SECONDS)
             findings = get_findings(base_url, token, scan_id)
             categories = assert_scan_quality(scan, findings)
             category_sets.append(categories)
-            for report_format in REPORT_FORMATS:
-                create_and_download_report(base_url, token, scan_id, report_format)
+            category_counts: dict[str, int] = {}
+            for item in findings:
+                category = str(item.get("category", ""))
+                if category:
+                    category_counts[category] = category_counts.get(category, 0) + 1
+            reports = [
+                create_and_download_report(
+                    base_url,
+                    token,
+                    scan_id,
+                    report_format,
+                    engine=engine,
+                    artifacts_dir=artifacts_dir,
+                )
+                for report_format in REPORT_FORMATS
+            ]
+            scan_records.append(
+                {
+                    "engine": engine,
+                    "connection_id": connection_id,
+                    "scan_id": scan_id,
+                    "score": scan.get("score"),
+                    "findings_total": len(findings),
+                    "findings_by_category": dict(sorted(category_counts.items())),
+                    "reports": reports,
+                }
+            )
             scan_summaries.append(
-                f"scan={scan_id} score={scan.get('score')} findings={len(findings)} categories={sorted(categories)}"
+                f"engine={engine} scan={scan_id} score={scan.get('score')} "
+                f"findings_total={len(findings)} findings_by_category={dict(sorted(category_counts.items()))}"
             )
 
         validate_combined_categories(category_sets)
+        summary_path.write_text(
+            json.dumps({"status": "pass", "scans": scan_records}, indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        log(f"Smoke summary written to {summary_path}")
         elapsed = time.time() - started
         print(f"[smoke] PASS in {elapsed:.1f}s")
         for summary in scan_summaries:
