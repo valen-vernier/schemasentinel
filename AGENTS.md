@@ -75,4 +75,6 @@ Each phase ends with tests + linters green, an atomic commit, and a short status
 ## Status
 
 - Step 1 (AGENTS.md + ARCHITECTURE.md): complete.
-- Phase 1: in progress.
+- Phase 1: complete (`a53f89e`).
+- Phase 2: complete (read-only connectors, introspection, snapshots, data dictionary).
+- Phase 3: in progress.

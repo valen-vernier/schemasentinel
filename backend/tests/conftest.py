@@ -18,6 +18,7 @@ TEST_SETTINGS = Settings(
     database_url="sqlite+aiosqlite:///:memory:",
     jwt_secret="test-secret-with-at-least-thirty-two-characters",
     cors_origins="http://localhost:5173",
+    target_host_allowlist="127.0.0.1,demo-postgres,demo-mysql",
 )
 
 
