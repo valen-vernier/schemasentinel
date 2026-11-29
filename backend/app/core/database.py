@@ -20,7 +20,15 @@ _session_factory: async_sessionmaker[AsyncSession] | None = None
 def configure_database(settings: Settings) -> None:
     """Configure the process-wide metadata engine (called at startup)."""
     global _engine, _session_factory
-    _engine = create_async_engine(settings.database_url, pool_pre_ping=True, future=True)
+    if settings.database_url.startswith("postgresql"):
+        _engine = create_async_engine(
+            settings.database_url,
+            pool_pre_ping=True,
+            future=True,
+            connect_args={"options": "-csearch_path=app"},
+        )
+    else:
+        _engine = create_async_engine(settings.database_url, pool_pre_ping=True, future=True)
     _session_factory = async_sessionmaker(_engine, expire_on_commit=False, autoflush=False)
 
 

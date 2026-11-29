@@ -72,6 +72,7 @@ Each phase ends with tests + linters green, an atomic commit, and a short status
 - FastAPI routers are thin: `router → service → repository`. Services own transactions.
 - Settings come from environment / `.env` via `pydantic-settings`; no secrets in the repository.
 - Alembic is the only source of DDL; never `create_all()` outside tests.
+- PostgreSQL metadata sessions set `search_path=app` so unqualified ORM queries resolve to Alembic-managed tables.
 - All HTTP errors use RFC 7807-style problem details (`type`, `title`, `status`, `detail`, `code`).
 - JSON structured logging with `structlog`-compatible plain dict output to stdout.
 - Connectors only execute `SELECT`/catalog queries inside read-only transactions with statement timeouts and row caps.
@@ -92,3 +93,4 @@ Each phase ends with tests + linters green, an atomic commit, and a short status
 - Phase 8: complete (`1701b68`).
 - Phase 9: complete (demo docs, static sample report, bilingual README, rules catalog, commercial docs, ADRs, MIT license).
 - Verification hardening: complete locally; default pytest excludes Docker tests via the `integration` marker. `make backend-test-integration`, `make coverage-report` and `make smoke` require a running Docker daemon.
+- CI source of truth: GitHub Actions runs backend, Docker integration, coverage, frontend, image build, full-stack smoke and full-history secret scanning on `master`.
