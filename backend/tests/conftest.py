@@ -1,0 +1,63 @@
+"""Shared test fixtures using an in-memory SQLite metadata database."""
+
+from __future__ import annotations
+
+from collections.abc import AsyncGenerator
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
+
+from app.core.config import Settings, get_settings
+from app.core.database import get_session
+from app.main import app
+from app.models import Base
+
+TEST_SETTINGS = Settings(
+    environment="test",
+    database_url="sqlite+aiosqlite:///:memory:",
+    jwt_secret="test-secret-with-at-least-thirty-two-characters",
+    cors_origins="http://localhost:5173",
+)
+
+
+@pytest.fixture(autouse=True)
+def reset_rate_limiter() -> None:
+    """Keep the process-wide login limiter isolated between tests."""
+    from app.services.auth_service import login_rate_limiter
+
+    login_rate_limiter._attempts.clear()
+
+
+@pytest.fixture
+async def engine() -> AsyncGenerator[AsyncEngine, None]:
+    """Create a fresh in-memory engine with all tables."""
+    instance = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with instance.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    yield instance
+    await instance.dispose()
+
+
+@pytest.fixture
+async def session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
+    """Return a session factory bound to the test engine."""
+    return async_sessionmaker(engine, expire_on_commit=False)
+
+
+@pytest.fixture
+async def client(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> AsyncGenerator[AsyncClient, None]:
+    """HTTP client with overridden settings and database session."""
+
+    async def override_session() -> AsyncGenerator[AsyncSession, None]:
+        async with session_factory() as session:
+            yield session
+
+    app.dependency_overrides[get_session] = override_session
+    app.dependency_overrides[get_settings] = lambda: TEST_SETTINGS
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as http_client:
+        yield http_client
+    app.dependency_overrides.clear()
