@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from app.connectors import postgres as postgres_module
 from app.connectors.base import ConnectionSpec, SchemaSnapshotData
 from app.connectors.mysql import MySQLConnector
 from app.connectors.postgres import PostgresConnector
@@ -34,6 +35,21 @@ class _Cursor:
 
     async def fetchall(self) -> list[dict[str, Any]]:
         return list(self.rows)
+
+
+class _SetupConnection:
+    """Minimal async connection that records session setup statements."""
+
+    def __init__(self) -> None:
+        self.statements: list[str] = []
+        self.commits = 0
+
+    async def execute(self, query: object, params: object = None) -> _Cursor:
+        self.statements.append(str(query))
+        return _Cursor([])
+
+    async def commit(self) -> None:
+        self.commits += 1
 
 
 class _Connection:
@@ -144,6 +160,22 @@ class _Connection:
         if "AS value" in text:
             return _Cursor([{"value": "one@example.com"}, {"value": "two@example.com"}, {"value": None}])
         return _Cursor([])
+
+
+@pytest.mark.asyncio
+async def test_postgres_connect_commits_read_only_session(monkeypatch: pytest.MonkeyPatch) -> None:
+    connection = _SetupConnection()
+
+    async def fake_connect(**_kwargs: object) -> _SetupConnection:
+        return connection
+
+    monkeypatch.setattr(postgres_module.psycopg.AsyncConnection, "connect", fake_connect)
+
+    connected = await PostgresConnector(_SPEC)._connect()
+
+    assert connected is connection
+    assert any("TRANSACTION READ ONLY" in statement for statement in connection.statements)
+    assert connection.commits == 1
 
 
 @pytest.mark.asyncio

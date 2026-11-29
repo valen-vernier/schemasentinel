@@ -47,6 +47,7 @@ class PostgresConnector(DatabaseConnector):
         await connection.execute("SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY")
         await connection.execute(f"SET statement_timeout = {self.spec.statement_timeout_ms}")
         await connection.execute("SET idle_in_transaction_session_timeout = 10000")
+        await connection.commit()
         return connection
 
     async def test_connection(self) -> ConnectionTest:
