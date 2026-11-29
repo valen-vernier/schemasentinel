@@ -2,9 +2,10 @@
 
 ## Español
 
-![backend CI](https://img.shields.io/badge/backend%20CI-placeholder-lightgrey)
-![backend unit coverage](https://img.shields.io/badge/unit%20coverage-85%25-brightgreen)
-![backend integration coverage](https://img.shields.io/badge/integration%20coverage-CI-lightgrey)
+![backend CI](https://github.com/valen-vernier/schemasentinel/actions/workflows/ci.yml/badge.svg?branch=master&job=backend)
+![integration CI](https://github.com/valen-vernier/schemasentinel/actions/workflows/ci.yml/badge.svg?branch=master&job=integration)
+![smoke CI](https://github.com/valen-vernier/schemasentinel/actions/workflows/ci.yml/badge.svg?branch=master&job=smoke)
+![combined coverage](https://img.shields.io/badge/combined%20coverage-pending-lightgrey)
 ![license MIT](https://img.shields.io/badge/license-MIT-blue)
 
 SchemaSentinel audita la salud, la calidad y la gobernanza de bases de datos PostgreSQL y MySQL mediante conexiones de solo lectura. Detecta problemas de índices, diseño, calidad de datos, PII, rendimiento y mantenimiento, y convierte cada hallazgo en un informe accionable.
@@ -102,10 +103,10 @@ make backend-test-integration  # contenedores Docker reales
 make coverage-report       # informes JSON separados: unit.json e integration.json
 make frontend-check        # lint, typecheck, Vitest con MSW y build
 make secret-scan           # historial Git completo
-make smoke                 # extremo a extremo con Docker Compose
+python scripts/smoke.py    # extremo a extremo sin make; también funciona con stack ya iniciado
 ```
 
-Los reportes de cobertura se publican por separado en CI como `backend-coverage-reports`. `backend-test-integration`, `coverage-report` y `smoke` requieren Docker en ejecución; la suite por omisión excluye esas pruebas. La matriz positiva/negativa de cada regla está en [Rules test matrix](docs/RULES_TEST_MATRIX.md).
+CI ejecuta `integration` y `smoke` en jobs separados con Docker preinstalado. Publica `combined-coverage-xml`, los reportes PDF/XLSX/HTML y `smoke-summary.json` con el score y los hallazgos por categoría de cada motor. `backend-test-integration`, `coverage-report` y `smoke` requieren Docker en ejecución; la suite por omisión excluye esas pruebas. La matriz positiva/negativa de cada regla está en [Rules test matrix](docs/RULES_TEST_MATRIX.md).
 
 ### Documentación
 
@@ -177,10 +178,10 @@ make backend-test-integration  # real Docker containers
 make coverage-report       # separate JSON reports: unit.json and integration.json
 make frontend-check        # lint, typecheck, Vitest with MSW and build
 make secret-scan           # full Git history
-make smoke                 # end-to-end check against Docker Compose
+python scripts/smoke.py    # standalone end-to-end check; also accepts --no-start
 ```
 
-CI publishes separate coverage artifacts as `backend-coverage-reports`. `backend-test-integration`, `coverage-report` and `smoke` require a running Docker daemon; the default suite excludes those tests. The positive/negative matrix for every rule is in [Rules test matrix](docs/RULES_TEST_MATRIX.md).
+CI runs `integration` and `smoke` in separate jobs with Docker preinstalled. It publishes `combined-coverage-xml`, PDF/XLSX/HTML reports and `smoke-summary.json` with score and findings by category for each engine. `backend-test-integration`, `coverage-report` and `smoke` require a running Docker daemon; the default suite excludes those tests. The positive/negative matrix for every rule is in [Rules test matrix](docs/RULES_TEST_MATRIX.md).
 
 ### Documentation
 

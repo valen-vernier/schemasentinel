@@ -31,6 +31,8 @@ make frontend-test        # vitest run
 make frontend-check       # eslint + tsc + vitest + build
 make seed-demo            # load demo PostgreSQL and MySQL data
 make smoke                # full-stack smoke test against Docker Compose
+python scripts/smoke.py --no-start --artifacts-dir artifacts/smoke-reports --summary-json artifacts/smoke-summary.json
+python scripts/combine_coverage.py --unit coverage-data/unit/.coverage.unit --integration coverage-data/integration/.coverage.integration --output coverage-reports/coverage.xml
 make secret-scan          # full-history secret scan
 make ci                   # lint, default tests, frontend checks and secret scan
 ```
