@@ -51,8 +51,7 @@ def git_bytes(*args: str) -> bytes:
     """Run a git command in the repository and return its raw stdout."""
     result = subprocess.run(
         ["git", "-C", str(ROOT), *args],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        capture_output=True,
         check=True,
     )
     return result.stdout
@@ -130,8 +129,7 @@ def read_blobs(oids: list[str]) -> dict[str, bytes]:
     stdout = subprocess.run(
         ["git", "-C", str(ROOT), "cat-file", "--batch"],
         input=("\n".join(oids) + "\n").encode("utf-8"),
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        capture_output=True,
         check=True,
     ).stdout
     blobs: dict[str, bytes] = {}
