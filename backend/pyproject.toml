@@ -55,7 +55,8 @@ include = ["app*"]
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
-addopts = "-ra"
+addopts = "-ra -m 'not integration'"
+markers = ["integration: requires Docker and real database containers"]
 filterwarnings = ["ignore::DeprecationWarning"]
 
 [tool.coverage.run]
