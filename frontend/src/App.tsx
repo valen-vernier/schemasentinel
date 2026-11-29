@@ -1,10 +1,66 @@
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { ProtectedRoute } from '@/components/ProtectedRoute';
+import { ConnectionsPage } from '@/pages/ConnectionsPage';
+import { DashboardPage } from '@/pages/DashboardPage';
+import { DiffPage } from '@/pages/DiffPage';
+import { LoginPage } from '@/pages/LoginPage';
+import { ReportsPage } from '@/pages/ReportsPage';
+import { RulesPage } from '@/pages/RulesPage';
+import { ScanDetailPage } from '@/pages/ScanDetailPage';
+
 export default function App() {
   return (
-    <main className="mx-auto max-w-3xl p-8">
-      <h1 className="text-3xl font-semibold">SchemaSentinel</h1>
-      <p className="mt-2 text-slate-600 dark:text-slate-300">
-        Auditoría de salud, calidad y gobernanza de bases de datos.
-      </p>
-    </main>
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route
+        path="/"
+        element={
+          <ProtectedRoute>
+            <DashboardPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/connections"
+        element={
+          <ProtectedRoute>
+            <ConnectionsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/scans/:id"
+        element={
+          <ProtectedRoute>
+            <ScanDetailPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/diff"
+        element={
+          <ProtectedRoute>
+            <DiffPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/rules"
+        element={
+          <ProtectedRoute>
+            <RulesPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/reports"
+        element={
+          <ProtectedRoute>
+            <ReportsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
   );
 }

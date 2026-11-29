@@ -81,4 +81,5 @@ Each phase ends with tests + linters green, an atomic commit, and a short status
 - Phase 4: complete (declarative YAML quality rules, validators, masked PII analyzers).
 - Phase 5: complete (slow-query, EXPLAIN, bloat and maintenance analyzers).
 - Phase 6: complete (scoring, ARQ job, WebSocket progress, diff, trends, HTML/PDF/XLSX reports).
-- Phase 7: in progress.
+- Phase 7: complete (auth UI, dashboard, connections, scans, findings, diff, rules, reports, themes).
+- Phase 8: in progress.

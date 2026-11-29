@@ -36,6 +36,7 @@ from app.schemas.scan import (
     ScanTrendRead,
     SchemaChangeRead,
 )
+from app.schemas.schema import SnapshotRead
 from app.services.introspection_service import IntrospectionService
 from app.services.report_service import REPORT_MEDIA_TYPES, ReportService
 from app.services.scan_service import ScanService
@@ -96,6 +97,13 @@ async def get_findings(scan_id: uuid.UUID, context: AuthDep, service: ScanServic
     return [FindingRead.model_validate(item) for item in findings]
 
 
+@router.get("/connections/{connection_id}/snapshots", response_model=list[SnapshotRead])
+async def list_snapshots(connection_id: uuid.UUID, context: AuthDep, service: ScanServiceDep) -> list[SnapshotRead]:
+    """List snapshots available for comparison."""
+    snapshots = await service.snapshots(connection_id, uuid.UUID(context.org_id))
+    return [SnapshotRead.model_validate(item) for item in snapshots]
+
+
 @router.get("/connections/{connection_id}/trends", response_model=list[ScanTrendRead])
 async def get_trends(connection_id: uuid.UUID, context: AuthDep, service: ScanServiceDep) -> list[ScanTrendRead]:
     """Return the historical score series for a connection."""
@@ -115,6 +123,13 @@ async def diff_snapshot(
     before = await service.snapshot_data(against_snapshot_id, org_id)
     after = await service.snapshot_data(snapshot_id, org_id)
     return [SchemaChangeRead(**vars(change)) for change in diff_snapshots(before, after)]
+
+
+@router.get("/scans/{scan_id}/reports", response_model=list[ReportRead])
+async def list_reports(scan_id: uuid.UUID, context: AuthDep, service: ScanServiceDep) -> list[ReportRead]:
+    """List report artifacts generated for one scan."""
+    reports = await service.reports(scan_id, uuid.UUID(context.org_id))
+    return [ReportRead.model_validate(item) for item in reports]
 
 
 @router.post("/scans/{scan_id}/reports", response_model=ReportRead, status_code=201)

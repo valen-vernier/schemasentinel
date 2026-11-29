@@ -111,6 +111,10 @@ async def test_scan_lifecycle_reports_and_trends(
     assert findings.status_code == 200
     assert any(item["rule_id"] == "DSN001" for item in findings.json())
 
+    snapshots = await client.get(f"/api/v1/connections/{connection_id}/snapshots", headers=headers)
+    assert snapshots.status_code == 200
+    assert len(snapshots.json()) == 1
+
     trends = await client.get(f"/api/v1/connections/{connection_id}/trends", headers=headers)
     assert trends.status_code == 200
     assert len(trends.json()) == 1
@@ -142,6 +146,10 @@ async def test_scan_lifecycle_reports_and_trends(
     pdf_download = await client.get(f"/api/v1/reports/{pdf_report.json()['id']}/download", headers=headers)
     assert pdf_download.status_code == 200
     assert pdf_download.content.startswith(b"%PDF")
+
+    listed_reports = await client.get(f"/api/v1/scans/{scan_id}/reports", headers=headers)
+    assert listed_reports.status_code == 200
+    assert len(listed_reports.json()) == 3
 
 
 @pytest.mark.asyncio

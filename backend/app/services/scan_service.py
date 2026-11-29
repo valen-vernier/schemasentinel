@@ -15,7 +15,7 @@ from app.core.config import Settings
 from app.core.crypto import KeyRing
 from app.core.errors import AppError
 from app.models.connection import Connection
-from app.models.scan import Finding, Scan, ScoreCategory
+from app.models.scan import Finding, Report, Scan, ScoreCategory, Snapshot
 from app.services.analyzer_service import AnalyzerService
 from app.services.connection_service import ConnectionService
 from app.services.introspection_service import IntrospectionService
@@ -148,6 +148,24 @@ class ScanService:
             )
         )
         return findings
+
+    async def reports(self, scan_id: uuid.UUID, org_id: uuid.UUID) -> list[Report]:
+        """Return report metadata for one scan."""
+        await self.get(scan_id, org_id)
+        result = await self.session.scalars(
+            select(Report).where(Report.scan_id == scan_id).order_by(Report.created_at.desc())
+        )
+        return list(result.all())
+
+    async def snapshots(self, connection_id: uuid.UUID, org_id: uuid.UUID) -> list[Snapshot]:
+        """Return stored snapshots for one connection, newest first."""
+        connection = await self.session.get(Connection, connection_id)
+        if connection is None or connection.org_id != org_id:
+            raise AppError(404, "connection_not_found", "Connection not found.")
+        result = await self.session.scalars(
+            select(Snapshot).where(Snapshot.connection_id == connection_id).order_by(Snapshot.captured_at.desc())
+        )
+        return list(result.all())
 
     async def trends(self, connection_id: uuid.UUID, org_id: uuid.UUID) -> list[ScanTrend]:
         """Return the score history for a connection."""
