@@ -1,0 +1,68 @@
+title = "SchemaSentinel secret scan"
+description = "Full-history secret detection for the SchemaSentinel repository."
+
+[[rules]]
+id = "aws-access-key-id"
+description = "AWS access key ID (AKIA/ASIA)"
+regex = '''\b(?:AKIA|ASIA)[0-9A-Z]{16}\b'''
+keywords = ["AKIA", "ASIA"]
+tags = ["aws", "credentials"]
+
+[[rules]]
+id = "aws-secret-access-key"
+description = "AWS secret access key assignment"
+regex = '''(?i)\baws[_-]?(?:secret[_-]?access[_-]?key|secret[_-]?key)\b\s*[:=]\s*['"]?([A-Za-z0-9/+=]{40})['"]?'''
+secretGroup = 1
+entropy = 3.5
+keywords = ["aws", "secret"]
+tags = ["aws", "credentials"]
+
+[[rules]]
+id = "private-key"
+description = "PEM or OpenSSH private key block"
+regex = '''-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----'''
+keywords = ["PRIVATE KEY"]
+tags = ["key", "pem"]
+
+[[rules]]
+id = "jwt-token"
+description = "JWT-shaped token with three base64url segments"
+regex = '''\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b'''
+keywords = ["eyJ"]
+tags = ["jwt", "token"]
+
+[[rules]]
+id = "generic-high-entropy-secret"
+description = "High-entropy value assigned to a secret-like key"
+regex = '''(?i)\b(?:[A-Za-z0-9]+[_-])*(?:password|passwd|secret|token|credential|api[_-]?key|access[_-]?key|private[_-]?key|auth[_-]?key)\b['"]?(?:\s*:\s*[A-Za-z_][A-Za-z0-9_\[\] |.]*)?\s*[:=]\s*['"]?([A-Za-z0-9+/_=-]{20,})['"]?'''
+secretGroup = 1
+entropy = 3.5
+keywords = ["password", "passwd", "secret", "token", "credential", "key"]
+tags = ["generic", "entropy"]
+
+[allowlist]
+description = "Explicit demo/test paths and documented placeholder values only."
+
+paths = [
+  # demo/README.md documents fixed, non-production demo credentials.
+  '''(^|/)demo/README\.md$''',
+  # .env.example is a committed template; its values are placeholders or empty.
+  '''(^|/)\.env\.example$''',
+  # docker-compose.yml uses only local dev fallbacks of the form ${VAR:-default}.
+  '''(^|/)docker-compose\.yml$''',
+  # backend/tests/** uses synthetic credentials created solely for unit/integration tests.
+  '''(^|/)backend/tests/''',
+  # frontend/src/test/** uses synthetic fixtures with no real credentials.
+  '''(^|/)frontend/src/test/''',
+  # docs/samples/** are static documentation artifacts generated from fictional data.
+  '''(^|/)docs/samples/''',
+]
+
+regexes = [
+  # Placeholder in .env.example that operators must replace; never a real secret.
+  '''CHANGE_ME_WITH_A_LONG_RANDOM_STRING''',
+  # Documented development fallback for JWT_SECRET in settings and Compose.
+  '''dev-only-secret-set-JWT_SECRET-in-production''',
+  # Generic "replace me" markers are intentionally not secret material.
+  '''(?i)^(?:changeme|change[_-]?me[_-].*|your[_-].*|placeholder|dummy|example|sample|test[_-].*|fake[_-].*|x{3,}|<.*>)$''',
+]

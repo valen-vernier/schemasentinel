@@ -32,7 +32,14 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
       - run: mypy app
-      - run: pytest --cov=app --cov-report=term-missing --cov-fail-under=80
+      - run: pytest -v -rs -m "not integration" --cov=app --cov-report=term-missing --cov-report=json:coverage-reports/unit.json --cov-fail-under=80
+      - run: pytest -v -rs -m integration --cov=app --cov-report=term-missing --cov-report=json:coverage-reports/integration.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backend-coverage-reports
+          path: backend/coverage-reports/*.json
+          if-no-files-found: warn
 
   frontend:
     runs-on: ubuntu-latest
@@ -56,3 +63,14 @@ jobs:
       - uses: actions/checkout@v4
       - run: docker compose config --quiet
       - run: docker compose build api
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: .gitleaks.toml
