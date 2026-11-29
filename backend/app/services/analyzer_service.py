@@ -12,6 +12,7 @@ from app.analyzers.base import (
     SEVERITY_ORDER,
     Engine,
     FindingDraft,
+    QualityRuleSpec,
     RuleSettings,
     ScanContext,
     Severity,
@@ -19,7 +20,7 @@ from app.analyzers.base import (
 )
 from app.connectors.base import SchemaSnapshotData, TableStats
 from app.core.errors import AppError
-from app.models.governance import RuleConfig
+from app.models.governance import QualityRule, RuleConfig
 from app.models.scan import Snapshot
 
 
@@ -44,6 +45,26 @@ class AnalyzerService:
             )
         return result
 
+    async def quality_rules(self, org_id: uuid.UUID, connection_id: uuid.UUID) -> tuple[QualityRuleSpec, ...]:
+        """Load enabled declarative rules that apply to a connection."""
+        rows = await self.session.scalars(
+            select(QualityRule).where(
+                QualityRule.org_id == org_id,
+                QualityRule.enabled.is_(True),
+                (QualityRule.connection_id.is_(None)) | (QualityRule.connection_id == connection_id),
+            )
+        )
+        return tuple(
+            QualityRuleSpec(
+                name=row.name,
+                object_ref=row.object_ref,
+                rule_kind=row.rule_kind,
+                config=row.config,
+                enabled=row.enabled,
+            )
+            for row in rows.all()
+        )
+
     async def analyze(self, snapshot_id: uuid.UUID, org_id: uuid.UUID) -> list[FindingDraft]:
         """Return prioritized finding drafts for one snapshot."""
         snapshot = await self.session.get(Snapshot, snapshot_id)
@@ -66,6 +87,7 @@ class AnalyzerService:
             snapshot=data,
             table_stats=table_stats,
             settings=settings,
+            quality_rules=await self.quality_rules(org_id, snapshot.connection_id),
         )
         drafts: list[FindingDraft] = []
         for analyzer in get_analyzers(context.engine, settings):

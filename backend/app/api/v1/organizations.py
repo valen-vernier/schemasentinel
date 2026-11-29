@@ -8,8 +8,10 @@ from fastapi import APIRouter, Depends
 
 from app.api.deps import AuthDep, SessionDep, require_role
 from app.schemas.identity import OrganizationRead
+from app.schemas.schema import QualityRuleImport, QualityRuleRead
 from app.services.audit_service import record_audit
 from app.services.organization_service import OrganizationService
+from app.services.quality_rule_service import QualityRuleService
 
 router = APIRouter(prefix="/organizations", tags=["organizations"])
 
@@ -44,6 +46,52 @@ async def create_organization(
     )
     await session.commit()
     return OrganizationRead.model_validate(organization)
+
+
+@router.get("/{org_id}/quality-rules", response_model=list[QualityRuleRead])
+async def list_quality_rules(org_id: uuid.UUID, context: AuthDep, session: SessionDep) -> list[QualityRuleRead]:
+    """List declarative quality rules for an organization."""
+    return await QualityRuleService(session).list_rules(org_id, uuid.UUID(context.user_id))
+
+
+@router.post("/{org_id}/quality-rules", response_model=list[QualityRuleRead], status_code=201)
+async def import_quality_rules(
+    org_id: uuid.UUID,
+    payload: QualityRuleImport,
+    context: AuthDep,
+    session: SessionDep,
+    _: None = Depends(require_role("analyst")),
+) -> list[QualityRuleRead]:
+    """Import declarative quality rules from a YAML document."""
+    rules = await QualityRuleService(session).import_yaml(
+        org_id,
+        uuid.UUID(context.user_id),
+        payload.yaml,
+        payload.connection_id,
+    )
+    await record_audit(
+        session,
+        org_id=org_id,
+        actor_id=uuid.UUID(context.user_id),
+        action="quality_rule.import",
+        object_type="quality_rule",
+        metadata={"count": len(rules)},
+    )
+    await session.commit()
+    return rules
+
+
+@router.delete("/{org_id}/quality-rules/{rule_id}", status_code=204)
+async def delete_quality_rule(
+    org_id: uuid.UUID,
+    rule_id: uuid.UUID,
+    context: AuthDep,
+    session: SessionDep,
+    _: None = Depends(require_role("analyst")),
+) -> None:
+    """Delete one declarative quality rule."""
+    await QualityRuleService(session).delete(org_id, uuid.UUID(context.user_id), rule_id)
+    await session.commit()
 
 
 @router.patch("/{org_id}/members/{user_id}")

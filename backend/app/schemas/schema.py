@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.schemas.identity import ORMModel
 
@@ -26,6 +26,25 @@ class SnapshotRead(ORMModel):
     id: uuid.UUID
     connection_id: uuid.UUID
     captured_at: datetime
+
+
+class QualityRuleRead(ORMModel):
+    """Persisted declarative quality rule."""
+
+    id: uuid.UUID
+    connection_id: uuid.UUID | None
+    name: str
+    object_ref: str
+    rule_kind: str
+    config: dict[str, object]
+    enabled: bool
+
+
+class QualityRuleImport(BaseModel):
+    """YAML document to import as quality rules."""
+
+    yaml: str = Field(min_length=10)
+    connection_id: uuid.UUID | None = None
 
 
 class FindingDraftRead(BaseModel):

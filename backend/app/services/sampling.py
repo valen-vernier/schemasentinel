@@ -16,6 +16,35 @@ _PATTERNS: dict[str, re.Pattern[str]] = {
     "delimited": re.compile(r"^[^,;]+(?:[,;][^,;]+)+$"),
     "date": re.compile(r"^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?)?$"),
 }
+_CUIT_WEIGHTS = (5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3)
+
+
+def luhn_ok(value: str) -> bool:
+    """Return whether a digit string passes the Luhn checksum."""
+    if not value.isdigit() or not 13 <= len(value) <= 19:
+        return False
+    total = 0
+    for position, digit in enumerate(reversed(value)):
+        number = int(digit)
+        if position % 2 == 1:
+            number *= 2
+            if number > 9:
+                number -= 9
+        total += number
+    return total % 10 == 0
+
+
+def cuit_ok(value: str) -> bool:
+    """Return whether an 11-digit CUIT/CUIL has a valid check digit."""
+    if len(value) != 11 or not value.isdigit():
+        return False
+    total = sum(int(digit) * weight for digit, weight in zip(value[:10], _CUIT_WEIGHTS[:10], strict=True))
+    check = 11 - total % 11
+    if check == 11:
+        check = 0
+    elif check == 10:
+        check = 9
+    return check == int(value[-1])
 
 
 def mask_value(value: object) -> str:
@@ -36,6 +65,10 @@ def classify_pattern(value: object) -> str | None:
     if value is None:
         return None
     text = str(value).strip()
+    if cuit_ok(text):
+        return "cuit_valid"
+    if luhn_ok(text):
+        return "credit_card_luhn"
     for name, pattern in _PATTERNS.items():
         if pattern.fullmatch(text):
             return name

@@ -119,3 +119,20 @@ async def test_connection_test_and_snapshot_endpoints(client: AsyncClient, fake_
     analyzed = await client.post(f"/api/v1/snapshots/{snapshot_id}/analyze", headers=headers)
     assert analyzed.status_code == 200
     assert any(finding["rule_id"] == "DSN001" for finding in analyzed.json())
+    yaml_rules = """rules:
+  - name: Nulos de email
+    object_ref: public.customers
+    rule_kind: null_ratio
+    column: email
+    max_null_ratio: 0.1
+"""
+    imported = await client.post(
+        f"/api/v1/organizations/{org_id}/quality-rules",
+        headers=headers,
+        json={"yaml": yaml_rules},
+    )
+    assert imported.status_code == 201
+    assert imported.json()[0]["rule_kind"] == "null_ratio"
+    listed = await client.get(f"/api/v1/organizations/{org_id}/quality-rules", headers=headers)
+    assert listed.status_code == 200
+    assert len(listed.json()) == 1
