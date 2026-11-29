@@ -16,6 +16,7 @@ from app.core.crypto import KeyRing
 from app.core.errors import AppError
 from app.models.connection import Connection
 from app.models.scan import Finding, Report, Scan, ScoreCategory, Snapshot
+from app.services.alert_service import AlertService
 from app.services.analyzer_service import AnalyzerService
 from app.services.connection_service import ConnectionService
 from app.services.introspection_service import IntrospectionService
@@ -89,6 +90,7 @@ class ScanService:
                     )
                 scan.score = result.score
                 scan.status = "done"
+                await AlertService(session, self.settings).deliver_for_scan(scan)
                 scan.stage = "done"
                 scan.progress = 100
                 scan.finished_at = datetime.now(UTC)
