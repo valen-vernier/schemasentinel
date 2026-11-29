@@ -28,6 +28,20 @@ class SnapshotRead(ORMModel):
     captured_at: datetime
 
 
+class FindingDraftRead(BaseModel):
+    """Advisory analyzer result not yet persisted as a scan finding."""
+
+    rule_id: str
+    category: str
+    severity: str
+    object_ref: str
+    title: str
+    description: str
+    evidence: dict[str, object]
+    recommendation: str
+    suggested_sql: str | None
+
+
 class DictionaryEntryRead(ORMModel):
     """One column of the data dictionary."""
 

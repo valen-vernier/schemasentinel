@@ -15,7 +15,8 @@ from app.api.deps import (
     SettingsDep,
     require_role,
 )
-from app.schemas.schema import ConnectionTestRead, DictionaryEntryRead, SnapshotRead
+from app.schemas.schema import ConnectionTestRead, DictionaryEntryRead, FindingDraftRead, SnapshotRead
+from app.services.analyzer_service import AnalyzerService
 from app.services.introspection_service import IntrospectionService
 
 router = APIRouter(tags=["schema"])
@@ -29,6 +30,14 @@ def introspection_service(
 
 
 IntrospectionDep = Annotated[IntrospectionService, Depends(introspection_service)]
+
+
+def analyzer_service(session: SessionDep) -> AnalyzerService:
+    """Provide an analyzer service."""
+    return AnalyzerService(session)
+
+
+AnalyzerServiceDep = Annotated[AnalyzerService, Depends(analyzer_service)]
 
 
 @router.post("/connections/{connection_id}/test", response_model=ConnectionTestRead)
@@ -62,3 +71,15 @@ async def get_dictionary(
     """Return the data dictionary of a snapshot."""
     entries = await service.dictionary(snapshot_id, uuid.UUID(context.org_id))
     return [DictionaryEntryRead.model_validate(entry) for entry in entries]
+
+
+@router.post("/snapshots/{snapshot_id}/analyze", response_model=list[FindingDraftRead])
+async def analyze_snapshot(
+    snapshot_id: uuid.UUID,
+    context: AuthDep,
+    service: AnalyzerServiceDep,
+    _: None = Depends(require_role("analyst")),
+) -> list[FindingDraftRead]:
+    """Run enabled analyzers and return advisory finding drafts."""
+    drafts = await service.analyze(snapshot_id, uuid.UUID(context.org_id))
+    return [FindingDraftRead(**draft.to_dict()) for draft in drafts]

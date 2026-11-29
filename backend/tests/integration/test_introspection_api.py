@@ -116,3 +116,6 @@ async def test_connection_test_and_snapshot_endpoints(client: AsyncClient, fake_
     dictionary = await client.get(f"/api/v1/snapshots/{snapshot_id}/dictionary", headers=headers)
     assert dictionary.status_code == 200
     assert {entry["column_name"] for entry in dictionary.json()} == {"id", "email"}
+    analyzed = await client.post(f"/api/v1/snapshots/{snapshot_id}/analyze", headers=headers)
+    assert analyzed.status_code == 200
+    assert any(finding["rule_id"] == "DSN001" for finding in analyzed.json())

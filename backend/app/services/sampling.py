@@ -13,6 +13,8 @@ _PATTERNS: dict[str, re.Pattern[str]] = {
     "dni": re.compile(r"^\d{7,8}$"),
     "phone": re.compile(r"^(?:\+54)?[\s()\-]?\d{2,4}[\s()\-]?\d{6,8}$"),
     "credit_card": re.compile(r"^\d{13,19}$"),
+    "delimited": re.compile(r"^[^,;]+(?:[,;][^,;]+)+$"),
+    "date": re.compile(r"^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?)?$"),
 }
 
 
