@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Literal, Protocol, cast
 
-from app.connectors.base import QueryStat, SampleStats, SchemaSnapshotData, TableStats
+from app.connectors.base import ExplainResult, QueryStat, SampleStats, SchemaSnapshotData, TableStats
 
 Severity = Literal["critical", "high", "medium", "low"]
 Engine = Literal["postgres", "mysql"]
@@ -106,6 +106,7 @@ class ScanContext:
     samples: dict[tuple[str, str], SampleStats] = field(default_factory=dict)
     index_usage: dict[tuple[str, str], int] = field(default_factory=dict)
     query_stats: tuple[QueryStat, ...] = ()
+    explain_plans: tuple[ExplainResult, ...] = ()
     quality_metrics: dict[str, MetricSnapshot] = field(default_factory=dict)
     quality_rules: tuple[QualityRuleSpec, ...] = ()
     settings: dict[str, RuleSettings] = field(default_factory=dict)
@@ -155,9 +156,9 @@ def _load_builtins() -> None:
     global _BUILTINS_LOADED
     if _BUILTINS_LOADED:
         return
-    from app.analyzers import design, indexes, pii, quality
+    from app.analyzers import design, indexes, maintenance, performance, pii, quality
 
-    _ = (design, indexes, pii, quality)
+    _ = (design, indexes, maintenance, performance, pii, quality)
     _BUILTINS_LOADED = True
 
 

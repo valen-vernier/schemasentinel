@@ -98,15 +98,17 @@ def _context() -> ScanContext:
 
 def test_registry_filters_engines_and_disabled_rules() -> None:
     all_ids = {analyzer.rule_id for analyzer in get_analyzers("postgres")}
-    assert len(all_ids) == 27
+    assert len(all_ids) == 36
     assert all_ids == (
         {f"IDX{index:03d}" for index in range(1, 6)}
         | {f"DSN{index:03d}" for index in range(1, 10)}
         | {f"PII{index:03d}" for index in range(1, 7)}
         | {"DQ001", "DQ002", "DQ003", "DQ004", "DQ005", "DQ009", "DQ010"}
+        | {f"PERF{index:03d}" for index in range(1, 6)}
+        | {f"MNT{index:03d}" for index in range(1, 5)}
     )
     mysql_ids = {analyzer.rule_id for analyzer in get_analyzers("mysql")}
-    assert mysql_ids == all_ids
+    assert mysql_ids == all_ids - {"MNT002", "MNT003"}
     enabled = get_analyzers("postgres", {"IDX001": RuleSettings(enabled=False)})
     assert "IDX001" not in {analyzer.rule_id for analyzer in enabled}
 

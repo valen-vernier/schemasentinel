@@ -79,4 +79,5 @@ Each phase ends with tests + linters green, an atomic commit, and a short status
 - Phase 2: complete (read-only connectors, introspection, snapshots, data dictionary).
 - Phase 3: complete (analyzer registry, design and index rules, draft analysis endpoint).
 - Phase 4: complete (declarative YAML quality rules, validators, masked PII analyzers).
-- Phase 5: in progress.
+- Phase 5: complete (slow-query, EXPLAIN, bloat and maintenance analyzers).
+- Phase 6: in progress.
