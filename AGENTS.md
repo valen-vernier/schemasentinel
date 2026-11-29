@@ -21,21 +21,26 @@ make help                 # list targets
 make dev-up               # docker compose up --build
 make dev-down             # docker compose down -v
 make backend-install      # install backend + dev extras into backend/.venv
-make backend-test         # pytest with coverage (>=80%)
+make backend-test         # unit and SQLite API tests with coverage (>=80%)
+make backend-test-integration # Docker/testcontainers connector tests
+make coverage-report      # separate unit.json and integration.json coverage reports
 make backend-lint         # ruff check + ruff format --check + mypy
 make alembic              # alembic upgrade head
 make frontend-install     # npm ci
 make frontend-test        # vitest run
 make frontend-check       # eslint + tsc + vitest + build
 make seed-demo            # load demo PostgreSQL and MySQL data
-make ci                   # everything above
+make smoke                # full-stack smoke test against Docker Compose
+make secret-scan          # full-history secret scan
+make ci                   # lint, default tests, frontend checks and secret scan
 ```
 
 Backend from `backend/`:
 
 ```bash
-.venv/Scripts/python -m pytest --cov=app --cov-report=term-missing  # Windows
-.venv/bin/python -m pytest --cov=app --cov-report=term-missing     # POSIX
+.venv/Scripts/python -m pytest --cov=app --cov-report=term-missing  # Windows; excludes integration
+.venv/bin/python -m pytest --cov=app --cov-report=term-missing      # POSIX; excludes integration
+.venv/Scripts/python -m pytest -m integration                       # Windows; Docker only
 .venv/Scripts/python -m ruff check .
 .venv/Scripts/python -m ruff format --check .
 .venv/Scripts/python -m mypy app
@@ -84,3 +89,4 @@ Each phase ends with tests + linters green, an atomic commit, and a short status
 - Phase 7: complete (auth UI, dashboard, connections, scans, findings, diff, rules, reports, themes).
 - Phase 8: complete (`1701b68`).
 - Phase 9: complete (demo docs, static sample report, bilingual README, rules catalog, commercial docs, ADRs, MIT license).
+- Verification hardening: complete locally; default pytest excludes Docker tests via the `integration` marker. `make backend-test-integration`, `make coverage-report` and `make smoke` require a running Docker daemon.

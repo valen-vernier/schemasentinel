@@ -3,7 +3,8 @@
 ## Español
 
 ![backend CI](https://img.shields.io/badge/backend%20CI-placeholder-lightgrey)
-![backend coverage](https://img.shields.io/badge/coverage-83%25-brightgreen)
+![backend unit coverage](https://img.shields.io/badge/unit%20coverage-85%25-brightgreen)
+![backend integration coverage](https://img.shields.io/badge/integration%20coverage-CI-lightgrey)
 ![license MIT](https://img.shields.io/badge/license-MIT-blue)
 
 SchemaSentinel audita la salud, la calidad y la gobernanza de bases de datos PostgreSQL y MySQL mediante conexiones de solo lectura. Detecta problemas de índices, diseño, calidad de datos, PII, rendimiento y mantenimiento, y convierte cada hallazgo en un informe accionable.
@@ -93,10 +94,24 @@ class MissingPrimaryKey:
         ]
 ```
 
+### Pruebas y verificación
+
+```bash
+make backend-test          # unit tests + API SQLite, cobertura >=80%
+make backend-test-integration  # contenedores Docker reales
+make coverage-report       # informes JSON separados: unit.json e integration.json
+make frontend-check        # lint, typecheck, Vitest con MSW y build
+make secret-scan           # historial Git completo
+make smoke                 # extremo a extremo con Docker Compose
+```
+
+Los reportes de cobertura se publican por separado en CI como `backend-coverage-reports`. `backend-test-integration`, `coverage-report` y `smoke` requieren Docker en ejecución; la suite por omisión excluye esas pruebas. La matriz positiva/negativa de cada regla está en [Rules test matrix](docs/RULES_TEST_MATRIX.md).
+
 ### Documentación
 
 - [Arquitectura](docs/ARCHITECTURE.md)
 - [Catálogo de reglas](docs/RULES_CATALOG.md)
+- [Matriz de pruebas de reglas](docs/RULES_TEST_MATRIX.md)
 - [Seguridad](docs/SECURITY.md)
 - [Comercial](docs/COMMERCIAL.md)
 - [Notas de versión](docs/RELEASE_NOTES.md)
@@ -154,10 +169,24 @@ The Mermaid diagram in the Spanish section is the canonical overview: REST + Web
 
 See the Spanish section above; the example uses the current `app.analyzers.base` API and returns `FindingDraft` objects.
 
+### Testing and verification
+
+```bash
+make backend-test          # unit and SQLite API tests, coverage >=80%
+make backend-test-integration  # real Docker containers
+make coverage-report       # separate JSON reports: unit.json and integration.json
+make frontend-check        # lint, typecheck, Vitest with MSW and build
+make secret-scan           # full Git history
+make smoke                 # end-to-end check against Docker Compose
+```
+
+CI publishes separate coverage artifacts as `backend-coverage-reports`. `backend-test-integration`, `coverage-report` and `smoke` require a running Docker daemon; the default suite excludes those tests. The positive/negative matrix for every rule is in [Rules test matrix](docs/RULES_TEST_MATRIX.md).
+
 ### Documentation
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Rules catalog](docs/RULES_CATALOG.md)
+- [Rules test matrix](docs/RULES_TEST_MATRIX.md)
 - [Security](docs/SECURITY.md)
 - [Commercial](docs/COMMERCIAL.md)
 - [Release notes](docs/RELEASE_NOTES.md)
