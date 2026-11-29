@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncGenerator
+from pathlib import Path
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -49,15 +50,19 @@ async def session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSessio
 @pytest.fixture
 async def client(
     session_factory: async_sessionmaker[AsyncSession],
+    tmp_path: Path,
 ) -> AsyncGenerator[AsyncClient, None]:
     """HTTP client with overridden settings and database session."""
+    reports_dir = tmp_path / "reports"
+    reports_dir.mkdir(exist_ok=True)
+    test_settings = TEST_SETTINGS.model_copy(update={"reports_dir": str(reports_dir)})
 
     async def override_session() -> AsyncGenerator[AsyncSession, None]:
         async with session_factory() as session:
             yield session
 
     app.dependency_overrides[get_session] = override_session
-    app.dependency_overrides[get_settings] = lambda: TEST_SETTINGS
+    app.dependency_overrides[get_settings] = lambda: test_settings
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as http_client:
         yield http_client
