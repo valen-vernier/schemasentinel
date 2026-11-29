@@ -10,8 +10,9 @@ and local machines.
 
 ## Decision
 
-PostgreSQL and MySQL init scripts create ~25 tables with a fixed random seed, tens of thousands
-of rows and intentionally seeded defects. A committed script exports a sanitized sample report.
+PostgreSQL and MySQL init scripts create 28 tables and about 128,000 rows from deterministic
+SQL hashes with no `RAND()` call. They seed design and data-quality defects described in
+`demo/README.md`. A static, fictional sample report is committed under `docs/samples`.
 
 ## Consequences
 

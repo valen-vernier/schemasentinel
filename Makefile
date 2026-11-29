@@ -37,7 +37,7 @@ frontend-check: ## Lint, typecheck, test and build frontend
 	cd frontend && npm run lint && npm run typecheck && npm run test && npm run build
 
 seed-demo: ## Load demo PostgreSQL and MySQL data
-	docker compose exec -T postgres psql -U demo -d demo -f /docker-entrypoint-initdb.d/01_schema.sql
-	docker compose exec -T mysql mysql -udemo -pdemo demo < demo/mysql/01_schema.sql
+	docker compose exec -T demo-postgres psql -U demo -d demo -f /docker-entrypoint-initdb.d/01_schema.sql
+	docker compose exec -T demo-mysql mysql -uroot -pdemo-root demo < demo/mysql/01_schema.sql
 
 ci: backend-lint backend-test frontend-check ## Full local CI

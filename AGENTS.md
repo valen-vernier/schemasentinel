@@ -82,4 +82,5 @@ Each phase ends with tests + linters green, an atomic commit, and a short status
 - Phase 5: complete (slow-query, EXPLAIN, bloat and maintenance analyzers).
 - Phase 6: complete (scoring, ARQ job, WebSocket progress, diff, trends, HTML/PDF/XLSX reports).
 - Phase 7: complete (auth UI, dashboard, connections, scans, findings, diff, rules, reports, themes).
-- Phase 8: complete (cron schedules, SMTP/webhook alerts, standalone CLI).
+- Phase 8: complete (`1701b68`).
+- Phase 9: complete (demo docs, static sample report, bilingual README, rules catalog, commercial docs, ADRs, MIT license).

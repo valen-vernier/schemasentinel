@@ -9,7 +9,7 @@ snapshots, findings and reports in its own PostgreSQL metadata database.
 flowchart TB
   U[User / API client] --> FE[React 19 SPA]
   FE -->|JWT + REST| API[FastAPI]
-  FE <-->|WS /scans/{id}/progress| API
+  FE <-->|WS /api/v1/ws/scans/id/progress| API
   API --> META[(PostgreSQL 16 metadata)]
   API --> REDIS[(Redis)]
   API -->|enqueue| REDIS
@@ -23,20 +23,19 @@ flowchart TB
   SC --> META
   W --> RP[Report renderer HTML/PDF/XLSX]
   RP --> META
-  API --> CLI[Typer CLI]
-  CLI --> C
+  CLI[Typer CLI] --> C
 ```
 
-Scan stages published over WebSocket: `connecting → introspecting → analyzing:<rule_id> → scoring → reporting → done`.
+Scan stages stored in metadata and streamed over WebSocket: `connecting → introspecting → analyzing:<rule_id> → scoring → reporting → done`.
 
 ## Runtime components
 
 | Component | Responsibility |
 | --- | --- |
 | API | Auth, organizations, connections (CRUD + test), scans, findings, reports, schedules, WebSocket. |
-| Worker | ARQ job `run_scan`, `run_schedule`, alert dispatch. Never executes suggested SQL. |
+| Worker | ARQ jobs `run_scan`, `run_due_schedules` and `heartbeat`; alert delivery runs at scan completion. Never executes suggested SQL. |
 | Metadata DB | 3NF relational model, JSONB snapshots, partitioned findings, score-trend materialized view. |
-| Redis | ARQ queue, WebSocket fan-out, short-lived rate-limit counters. |
+| Redis | ARQ queue and short-lived rate-limit counters; scan progress is read from the metadata DB. |
 | Frontend | Spanish UI, dark/light, React Query data layer, Recharts, React Flow, Monaco. |
 | Demo DBs | PostgreSQL + MySQL with intentionally bad schemas/data for realistic audits. |
 
@@ -49,7 +48,7 @@ users (id, email unique, password_hash, is_active, created_at)
 roles: viewer | analyst | admin  (per-organization membership role)
 
 connections (id, org_id, name, engine, host, port, database_name, username,
-             secret_ciphertext BYTEA, ssl_mode, host_allowlist_version, created_by,
+              secret_envelope JSONB, ssl_mode, created_by,
              last_tested_at, is_active)
 scans (id, org_id, connection_id, status, stage, progress, score, started_at,
        finished_at, triggered_by, snapshot_id, error JSONB)
@@ -98,16 +97,16 @@ class Analyzer(Protocol):
     category: str
     severity: Severity
     supported_engines: frozenset[Engine]
-    def run(self, context: ScanContext) -> list[Finding]: ...
+    def run(self, context: ScanContext) -> list[FindingDraft]: ...
 ```
 
 A `@register_analyzer` decorator adds implementations to a global registry; `get_analyzers(engine)`
-returns enabled instances. `Finding` is the single unified output consumed by scoring, reports,
-the UI and the diff service. Every rule is documented in `docs/RULES_CATALOG.md`.
+returns enabled instances. `FindingDraft` is converted to a persisted `Finding` before scoring,
+reports, the UI and the diff service consume it. Every rule is documented in `docs/RULES_CATALOG.md`.
 
 ## Security boundaries
 
-- Fernet-encrypted credentials; key from `SENTINEL_FERNET_KEY`, rotation procedure in `SECURITY.md`.
+- Fernet-encrypted credentials; keys from `SENTINEL_FERNET_KEYS`, rotation procedure in `SECURITY.md`.
 - Target connections must pass `verify_read_only`; superuser and write-capable roles are rejected.
 - SSRF protection: host resolution + configurable allow/deny CIDR lists before every connection.
 - Reads run in `READ ONLY` transactions with `statement_timeout`, `idle_in_transaction_session_timeout`
