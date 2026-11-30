@@ -6,6 +6,8 @@ Date: 2026-11-29
 
 First general release of SchemaSentinel. The platform audits PostgreSQL and MySQL over read-only connections and renders Spanish UI and user-facing reports from Spanish analyzer strings.
 
+All verifiable figures are sourced from [PROJECT_FACTS.md](PROJECT_FACTS.md).
+
 ### Phase summary
 
 - Phase 1, Foundations: monorepo, Docker Compose stack, configuration, Alembic migrations, authentication, organizations, RBAC and encrypted connection CRUD.
@@ -28,15 +30,16 @@ First general release of SchemaSentinel. The platform audits PostgreSQL and MySQ
 
 ### Verification
 
-- Backend unit and integration tests run on in-memory SQLite and do not need Docker.
-- Backend checks pass with Ruff, mypy and pytest; coverage is 83%.
-- Frontend checks pass with ESLint, TypeScript, Vitest and Vite build.
-- `docker compose config --quiet` validates the Compose file; a running Docker daemon is required to start the full stack.
+- Backend default tests (158) run on units and in-memory SQLite and do not need Docker; 8 tests marked `integration` require Docker/testcontainers.
+- Backend checks pass with Ruff, mypy and pytest; combined coverage is 84.24% per the CI artifact. See `docs/PROJECT_FACTS.md`.
+- Frontend checks pass with ESLint, TypeScript, Vitest (4 tests) and Vite build.
+- CI runs 7 jobs (backend, integration, coverage, frontend, docker, smoke, secrets); the Docker daemon is required locally only for integration and smoke checks.
 
 ### Known limitations
 
 - Suggested SQL is advisory text only. SchemaSentinel never auto-executes it, validates its business impact or rolls it back.
 - EXPLAIN and digest-based rules depend on engine features and permissions being available on the target database.
 - MySQL maintenance statistics are less granular than PostgreSQL dead-tuple statistics, so some MNT rules use conservative thresholds.
-- The sample report under `docs/samples` is a static documentation artifact; UI screenshots and GIFs are not included in this release.
+- Sample reports under `docs/samples` are real CI-generated artifacts from synthetic demo databases; the demo GIF is not included in this release.
 - PDF rendering prefers WeasyPrint and falls back to a minimal native-library-free PDF when Pango libraries are unavailable.
+- Digest rules need engine extensions/permissions, `IDX003` has no populated index-usage input in API scans, `SEC001`–`SEC003` are future work, the CLI only implements `scan`, organization white-label rendering is future work, and EXPLAIN plans are synthesized by the scanner. The complete list is in the README.
