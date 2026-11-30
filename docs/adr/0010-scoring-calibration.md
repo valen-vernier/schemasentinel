@@ -49,3 +49,12 @@ machine-readable reason instead of silently treating the performance category as
 generated reports show them as "No analizado". Maintenance rules remain threshold-scoped:
 small tables and fresh statistics do not produce `MNT` findings, so a healthy demo can score in the
 `85-100` band without suppressing rules or faking evidence.
+
+## Verification
+
+CI run `46347531973` at commit `952b20a` produced the accepted smoke baseline. Flawed PostgreSQL
+scored `23.4` with `104` findings (`data_quality 11`, `design 42`, `indexes 21`, `maintenance 16`,
+`performance 2`, `pii 12`); flawed MySQL scored `35.54` with `82` findings (`data_quality 11`,
+`design 42`, `indexes 5`, `maintenance 7`, `performance 5`, `pii 12`). Both clean demos scored
+`100.0` with zero findings. All four scans evaluated `PERF001` and `PERF002`, so `not_analyzed`
+was empty. Combined line coverage was `84.24%`.

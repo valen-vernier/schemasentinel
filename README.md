@@ -5,7 +5,7 @@
 ![backend CI](https://github.com/valen-vernier/schemasentinel/actions/workflows/ci.yml/badge.svg?branch=master&job=backend)
 ![integration CI](https://github.com/valen-vernier/schemasentinel/actions/workflows/ci.yml/badge.svg?branch=master&job=integration)
 ![smoke CI](https://github.com/valen-vernier/schemasentinel/actions/workflows/ci.yml/badge.svg?branch=master&job=smoke)
-![combined coverage](https://img.shields.io/badge/combined%20coverage-84.19%25-brightgreen)
+![combined coverage](https://img.shields.io/badge/combined%20coverage-84.24%25-brightgreen)
 ![license MIT](https://img.shields.io/badge/license-MIT-blue)
 
 SchemaSentinel audita la salud, la calidad y la gobernanza de bases de datos PostgreSQL y MySQL mediante conexiones de solo lectura. Detecta problemas de índices, diseño, calidad de datos, PII, rendimiento y mantenimiento, y convierte cada hallazgo en un informe accionable.
