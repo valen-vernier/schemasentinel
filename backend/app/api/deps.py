@@ -7,6 +7,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Annotated
 
+from arq.connections import ArqRedis, RedisSettings, create_pool
 from fastapi import Depends, Header
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
@@ -24,6 +25,27 @@ from app.services.organization_service import OrganizationService
 bearer_scheme = HTTPBearer(auto_error=False)
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
+
+_queue: ArqRedis | None = None
+
+
+async def get_task_queue(settings: SettingsDep) -> ArqRedis:
+    """Return the shared ARQ queue, creating it lazily."""
+    global _queue
+    if _queue is None:
+        _queue = await create_pool(RedisSettings.from_dsn(settings.redis_url))
+    return _queue
+
+
+TaskQueueDep = Annotated[ArqRedis, Depends(get_task_queue)]
+
+
+async def close_task_queue() -> None:
+    """Close the shared ARQ queue when the application stops."""
+    global _queue
+    if _queue is not None:
+        await _queue.close()
+        _queue = None
 
 
 @dataclass(frozen=True)

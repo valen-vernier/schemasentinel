@@ -70,6 +70,7 @@ Each phase ends with tests + linters green, an atomic commit, and a short status
 ## Conventions
 
 - FastAPI routers are thin: `router → service → repository`. Services own transactions.
+- Scan creation persists a queued scan and enqueues `run_scan` in ARQ before returning 202.
 - Settings come from environment / `.env` via `pydantic-settings`; no secrets in the repository.
 - Alembic is the only source of DDL; never `create_all()` outside tests.
 - PostgreSQL metadata sessions set `search_path=app` so unqualified ORM queries resolve to Alembic-managed tables.

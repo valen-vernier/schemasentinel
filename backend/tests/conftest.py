@@ -9,10 +9,23 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 
+from app.api.deps import get_task_queue
 from app.core.config import Settings, get_settings
 from app.core.database import get_session
 from app.main import app
 from app.models import Base
+
+
+class RecordingQueue:
+    """In-memory ARQ queue that records enqueued jobs."""
+
+    def __init__(self) -> None:
+        self.jobs: list[tuple[str, tuple[object, ...]]] = []
+
+    async def enqueue_job(self, name: str, *args: object) -> object:
+        self.jobs.append((name, args))
+        return object()
+
 
 TEST_SETTINGS = Settings(
     environment="test",
@@ -48,9 +61,16 @@ async def session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSessio
 
 
 @pytest.fixture
+def task_queue() -> RecordingQueue:
+    """Return an isolated in-memory task queue."""
+    return RecordingQueue()
+
+
+@pytest.fixture
 async def client(
     session_factory: async_sessionmaker[AsyncSession],
     tmp_path: Path,
+    task_queue: RecordingQueue,
 ) -> AsyncGenerator[AsyncClient, None]:
     """HTTP client with overridden settings and database session."""
     reports_dir = tmp_path / "reports"
@@ -63,6 +83,7 @@ async def client(
 
     app.dependency_overrides[get_session] = override_session
     app.dependency_overrides[get_settings] = lambda: test_settings
+    app.dependency_overrides[get_task_queue] = lambda: task_queue
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as http_client:
         yield http_client

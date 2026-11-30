@@ -17,6 +17,7 @@ from app.api.deps import (
     ConnectionServiceDep,
     SessionDep,
     SettingsDep,
+    TaskQueueDep,
     require_role,
 )
 from app.core.config import Settings, get_settings
@@ -76,10 +77,12 @@ async def enqueue_scan(
     connection_id: uuid.UUID,
     context: AuthDep,
     service: ScanServiceDep,
+    queue: TaskQueueDep,
     _: None = Depends(require_role("analyst")),
 ) -> ScanRead:
     """Queue a full audit for one connection."""
     scan = await service.enqueue(uuid.UUID(context.org_id), connection_id, uuid.UUID(context.user_id))
+    await queue.enqueue_job("run_scan", str(scan.id))
     return ScanRead.model_validate(scan)
 
 

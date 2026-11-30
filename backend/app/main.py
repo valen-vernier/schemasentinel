@@ -11,6 +11,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.api.deps import close_task_queue
 from app.api.v1 import api_router
 from app.core.config import get_settings
 from app.core.database import configure_database
@@ -34,6 +35,7 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
     configure_database(settings)
     logger.info("startup_complete", extra={"environment": settings.environment})
     yield
+    await close_task_queue()
     logger.info("shutdown_complete")
 
 

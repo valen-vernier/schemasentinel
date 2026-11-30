@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 
 import pytest
+from conftest import RecordingQueue
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -78,6 +79,7 @@ async def _register_and_connect(client: AsyncClient) -> tuple[dict[str, str], st
 async def test_scan_lifecycle_reports_and_trends(
     client: AsyncClient,
     session_factory: async_sessionmaker[AsyncSession],
+    task_queue: RecordingQueue,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     async def fake_capture(self: IntrospectionService, org_id: uuid.UUID, connection_id: uuid.UUID) -> Snapshot:
@@ -98,6 +100,7 @@ async def test_scan_lifecycle_reports_and_trends(
     assert queued.json()["status"] == "queued"
 
     scan_id = uuid.UUID(queued.json()["id"])
+    assert ("run_scan", (str(scan_id),)) in task_queue.jobs
     async with session_factory() as session:
         service = ScanService(session, TEST_SETTINGS, get_keyring(TEST_SETTINGS))
     await service.execute(scan_id, session_factory)
