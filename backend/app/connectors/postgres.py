@@ -359,8 +359,8 @@ class PostgresConnector(DatabaseConnector):
                     """
                 )
                 rows = await cursor.fetchall()
-            except psycopg.Error:
-                logger.info("pg_stat_statements_unavailable")
+            except psycopg.Error as exc:
+                logger.info("pg_stat_statements_unavailable", extra={"error": str(exc)})
                 return QueryStatsResult(available=False, reason="pg_stat_statements_unavailable")
         from app.services.sql_guard import fingerprint
 
