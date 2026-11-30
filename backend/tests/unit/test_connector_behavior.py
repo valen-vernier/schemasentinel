@@ -145,8 +145,6 @@ class _Connection:
             )
         if "EXPLAIN" in text:
             return _Cursor([{"QUERY PLAN": "Seq Scan on customers  (cost=0.00..10.00 rows=5 width=8)"}])
-        if "current_setting('shared_preload_libraries')" in text:
-            return _Cursor([{"setting": "pg_stat_statements"}])
         if "pg_stat_statements" in text:
             return _Cursor(
                 [
