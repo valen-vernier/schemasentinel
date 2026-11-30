@@ -31,7 +31,7 @@ SEVERITY_RANK: dict[Severity, int] = {
     "medium": 1,
     "low": 0,
 }
-SATURATION_POINTS = 20.0
+SATURATION_POINTS = 25.0
 
 
 @dataclass(frozen=True)

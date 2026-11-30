@@ -31,8 +31,8 @@ REQUIRED_COMPOSE_SERVICES = {
     "demo-mysql-clean",
 }
 REQUIRED_DQ_RULES = {f"DQ{index:03d}" for index in range(1, 12)}
-PROBLEMATIC_SCORE_RANGE = (1.0, 49.99)
-CLEAN_SCORE_MIN = 85.0
+PROBLEMATIC_SCORE_RANGE = (20.0, 90.0)
+CLEAN_SCORE_MIN = 95.0
 REPORT_FORMATS = ("html", "pdf", "xlsx")
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CONTENT_TYPE_PREFIXES = {

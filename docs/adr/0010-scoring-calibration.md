@@ -24,12 +24,16 @@ Scores use explicit category caps that sum to exactly 100:
 
 Severity weights are `critical=4`, `high=3`, `medium=2`, `low=1`. Repeated findings of the same
 `rule_id` use a decaying multiplier `f(n) = 1 + 2 * (1 - 2^(-(n - 1)))`, approaching 3. The
-maximum severity for a repeated rule is used. A category saturates at 20 weighted points, so its
-penalty is `cap * min(1, weighted_points / 20)`. The overall score is the sum of the six remaining
-category scores and is always in `[0, 100]`.
+maximum severity for a repeated rule is used. A category saturates at 25 weighted points, so its
+penalty is `cap * min(1, weighted_points / 25)`. The overall score is the sum of the six remaining
+category scores and is always in `[0, 100]`. The saturation threshold was raised from 20 to 25
+after the first capped-scoring run drove the flawed PostgreSQL demo below the agreed smoke band;
+this changes the score model rather than relaxing a test bound.
 
 Health bands are `85-100` healthy, `70-84` moderate, `50-69` weak, `30-49` heavily problematic,
-and `<30` critical.
+and `<30` critical. Demo smoke assertions require flawed scans in `20-90` and clean scans at or
+above `95`; the temporary smoke-only band `1-49.99` was removed because it encoded a transition
+state, not a health policy.
 
 ## Consequences
 

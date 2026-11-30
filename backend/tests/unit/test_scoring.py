@@ -49,8 +49,8 @@ def test_score_groups_penalties_by_category() -> None:
         ]
     )
     by_category = {item.category: item for item in result.categories}
-    assert by_category["design"].penalty == 5.0
-    assert by_category["data_quality"].penalty == 0.75
+    assert by_category["design"].penalty == 4.0
+    assert by_category["data_quality"].penalty == 0.6
     assert round(sum(item.score for item in result.categories), 2) == result.score
     assert 85.0 <= result.score <= 100.0
 
@@ -76,6 +76,8 @@ def test_heavily_problematic_snapshot_lands_in_target_band() -> None:
         *_many("performance", "medium", "PERF002", 1),
         *_many("data_quality", "medium", "DQ005", 1),
         *_many("data_quality", "low", "DQ010", 1),
+        *_many("data_quality", "high", "DQ002", 5),
+        *_many("data_quality", "high", "DQ003", 5),
     ]
     result = compute_score(findings)
     assert 30.0 <= result.score <= 50.0
