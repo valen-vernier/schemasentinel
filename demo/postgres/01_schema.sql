@@ -16,14 +16,8 @@ BEGIN
 END
 $$;
 
--- Optional extension: not present in every postgres:16-alpine image, so failures are ignored.
-DO $$
-BEGIN
-    CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
-EXCEPTION WHEN OTHERS THEN
-    RAISE NOTICE 'pg_stat_statements is unavailable in this image; continuing without it';
-END
-$$;
+CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
+GRANT SELECT ON pg_stat_statements TO demo_ro;
 
 -- Re-runnable: drop in reverse dependency order before recreating everything.
 DROP TABLE IF EXISTS

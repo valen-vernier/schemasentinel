@@ -2,9 +2,38 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from app.analyzers.base import Engine, FindingDraft, ScanContext, Severity, draft, register_analyzer
+from app.connectors.base import QueryStat
 
 BOTH: frozenset[Engine] = frozenset({"postgres", "mysql"})
+DEFAULT_QUERY_STATS_TOP_N = 12
+
+
+def ranked_query_stats(context: ScanContext, rule_id: str) -> Sequence[QueryStat]:
+    """Group digests by normalized fingerprint and return the costliest bounded set."""
+    grouped: dict[str, QueryStat] = {}
+    for stat in context.query_stats:
+        current = grouped.get(stat.fingerprint)
+        if current is None:
+            grouped[stat.fingerprint] = stat
+            continue
+        calls = current.calls + stat.calls
+        total_ms = current.total_ms + stat.total_ms
+        grouped[stat.fingerprint] = QueryStat(
+            fingerprint=stat.fingerprint,
+            sample_text=current.sample_text,
+            calls=calls,
+            total_ms=total_ms,
+            mean_ms=total_ms / calls if calls else 0.0,
+            rows=current.rows + stat.rows,
+        )
+    limit = context.int_config(rule_id, "top_n", DEFAULT_QUERY_STATS_TOP_N)
+    if limit <= 0:
+        return ()
+    ordered = sorted(grouped.values(), key=lambda item: (-item.total_ms, item.fingerprint))
+    return ordered[:limit]
 
 
 @register_analyzer
@@ -19,7 +48,7 @@ class SlowQueryAnalyzer:
     def run(self, context: ScanContext) -> list[FindingDraft]:
         threshold = context.float_config(self.rule_id, "mean_ms", 200.0)
         findings: list[FindingDraft] = []
-        for stat in context.query_stats:
+        for stat in ranked_query_stats(context, self.rule_id):
             if stat.mean_ms < threshold:
                 continue
             findings.append(
@@ -56,26 +85,26 @@ class LiteralVariantAnalyzer:
 
     def run(self, context: ScanContext) -> list[FindingDraft]:
         threshold = context.int_config(self.rule_id, "min_variants", 20)
-        grouped: dict[str, list[object]] = {}
-        for stat in context.query_stats:
-            grouped.setdefault(stat.fingerprint, []).append(stat)
         findings: list[FindingDraft] = []
-        for fingerprint, variants in grouped.items():
-            if len(variants) < threshold:
+        for stat in ranked_query_stats(context, self.rule_id):
+            if stat.calls < threshold:
                 continue
-            example = str(variants[0])[:120]
             findings.append(
                 draft(
                     context,
                     self.rule_id,
                     self.category,
                     self.severity,
-                    f"{context.snapshot.database}.{fingerprint[:12]}",
+                    f"{context.snapshot.database}.{stat.fingerprint[:12]}",
                     "Variantes de literales en una misma consulta",
-                    f"La misma huella aparece con {len(variants)} variantes de literals, lo que "
+                    f"La misma huella aparece con {stat.calls} ejecuciones normalizadas, lo que "
                     "sugiere consultas construidas por concatenación.",
                     "Parametrizar la consulta y reutilizar sentencias preparadas.",
-                    evidence={"fingerprint": fingerprint, "variants": len(variants), "template_excerpt": example},
+                    evidence={
+                        "fingerprint": stat.fingerprint,
+                        "variants": stat.calls,
+                        "template_excerpt": stat.sample_text[:120],
+                    },
                 )
             )
         return findings

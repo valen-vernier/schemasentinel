@@ -347,11 +347,15 @@ class PostgresConnector(DatabaseConnector):
                     return QueryStatsResult(available=False, reason="pg_stat_statements_not_preloaded")
                 cursor = await connection.execute(
                     """
-                    SELECT queryid::text AS fingerprint, query, calls, total_exec_time AS total_ms,
-                           mean_exec_time AS mean_ms, rows
-                    FROM pg_stat_statements
-                    WHERE query NOT LIKE '%pg_stat_statements%'
-                    ORDER BY total_exec_time DESC LIMIT 100
+                    SELECT pss.queryid::text AS fingerprint, pss.query, pss.calls,
+                           pss.total_exec_time AS total_ms, pss.mean_exec_time AS mean_ms, pss.rows
+                    FROM pg_stat_statements AS pss
+                    JOIN pg_roles AS role ON role.oid = pss.userid
+                    WHERE role.rolname <> current_user
+                      AND pss.query ILIKE 'SELECT%'
+                      AND pss.query NOT ILIKE '%pg_stat_statements%'
+                      AND pss.query NOT ILIKE '%information_schema%'
+                    ORDER BY pss.total_exec_time DESC LIMIT 100
                     """
                 )
                 rows = await cursor.fetchall()
