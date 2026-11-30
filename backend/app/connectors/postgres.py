@@ -335,14 +335,9 @@ class PostgresConnector(DatabaseConnector):
         """Read normalized digests from pg_stat_statements when available."""
         async with await self._connect() as connection:
             try:
-                preload = await connection.execute(
-                    """
-                    SELECT 1
-                    FROM pg_settings
-                    WHERE name = 'shared_preload_libraries' AND value LIKE '%pg_stat_statements%'
-                    """
-                )
-                if await preload.fetchone() is None:
+                preload = await connection.execute("SELECT current_setting('shared_preload_libraries') AS setting")
+                preload_row = await preload.fetchone()
+                if preload_row is None or "pg_stat_statements" not in str(preload_row["setting"]):
                     logger.info("pg_stat_statements_unavailable")
                     return QueryStatsResult(available=False, reason="pg_stat_statements_not_preloaded")
                 cursor = await connection.execute(
