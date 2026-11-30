@@ -1,4 +1,5 @@
 import type {
+  AnalyzerStatus,
   Connection,
   ConnectionInput,
   ConnectionTest,
@@ -98,6 +99,9 @@ export const api = {
   },
   findings(scanId: string) {
     return request<Finding[]>(`/scans/${scanId}/findings`);
+  },
+  analyzerStatus(scanId: string) {
+    return request<AnalyzerStatus[]>(`/scans/${scanId}/analyzer-status`);
   },
   diff(snapshotId: string, againstSnapshotId: string) {
     return request<SchemaChange[]>(`/snapshots/${snapshotId}/diff?against_snapshot_id=${againstSnapshotId}`);

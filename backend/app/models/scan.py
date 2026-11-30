@@ -44,10 +44,28 @@ class Scan(Base):
     progress: Mapped[int] = mapped_column(Integer, default=0)
     score: Mapped[float | None] = mapped_column(Numeric(5, 2), nullable=True)
     error: Mapped[dict[str, object] | None] = mapped_column(JsonDict, nullable=True)
-    analyzers_skipped: Mapped[list[dict[str, object]]] = mapped_column(JsonDict, default=list)
     triggered_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     started_at: Mapped[datetime] = mapped_column(default=lambda: datetime.now(UTC))
     finished_at: Mapped[datetime | None] = mapped_column(nullable=True)
+
+
+class ScanAnalyzerStatus(Base):
+    """An analyzer that was not evaluated for one scan, with the reason why."""
+
+    __tablename__ = "scan_analyzer_status"
+    __table_args__ = (
+        CheckConstraint("status IN ('not_analyzed')", name="ck_scan_analyzer_status_status"),
+        Index("ix_scan_analyzer_status_scan", "scan_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    scan_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("scans.id", ondelete="CASCADE"))
+    rule_id: Mapped[str] = mapped_column(String(20))
+    category: Mapped[str] = mapped_column(String(40))
+    analyzer: Mapped[str] = mapped_column(String(80))
+    reason: Mapped[str] = mapped_column(String(120))
+    status: Mapped[str] = mapped_column(String(20), default="not_analyzed")
+    created_at: Mapped[datetime] = mapped_column(default=lambda: datetime.now(UTC))
 
 
 class Finding(Base):

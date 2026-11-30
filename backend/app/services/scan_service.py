@@ -3,19 +3,19 @@
 from __future__ import annotations
 
 import uuid
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import cast
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.analyzers.base import SEVERITY_ORDER, FindingDraft, Severity
+from app.analyzers.base import SEVERITY_ORDER, AnalyzerSkip, FindingDraft, Severity
 from app.core.config import Settings
 from app.core.crypto import KeyRing
 from app.core.errors import AppError
 from app.models.connection import Connection
-from app.models.scan import Finding, Report, Scan, ScoreCategory, Snapshot
+from app.models.scan import Finding, Report, Scan, ScanAnalyzerStatus, ScoreCategory, Snapshot
 from app.services.alert_service import AlertService
 from app.services.analyzer_service import AnalyzerService
 from app.services.connection_service import ConnectionService
@@ -78,8 +78,8 @@ class ScanService:
 
                 await self._advance(session, scan, "scoring", 85)
                 self._persist_findings(session, scan.id, list(analysis.findings))
+                self._persist_analyzer_status(session, scan.id, list(analysis.skipped))
                 result = compute_score(analysis.findings)
-                scan.analyzers_skipped = [asdict(item) for item in analysis.skipped]
                 for category in result.categories:
                     session.add(
                         ScoreCategory(
@@ -131,6 +131,21 @@ class ScanService:
                 )
             )
 
+    def _persist_analyzer_status(self, session: AsyncSession, scan_id: uuid.UUID, skipped: list[AnalyzerSkip]) -> None:
+        now = datetime.now(UTC)
+        for item in skipped:
+            session.add(
+                ScanAnalyzerStatus(
+                    scan_id=scan_id,
+                    created_at=now,
+                    rule_id=item.rule_id,
+                    category=item.category,
+                    analyzer=item.analyzer,
+                    reason=item.reason,
+                    status="not_analyzed",
+                )
+            )
+
     async def get(self, scan_id: uuid.UUID, org_id: uuid.UUID) -> Scan:
         """Load a scan owned by the organization."""
         scan = await self.session.get(Scan, scan_id)
@@ -151,6 +166,16 @@ class ScanService:
             )
         )
         return findings
+
+    async def analyzer_status(self, scan_id: uuid.UUID, org_id: uuid.UUID) -> list[ScanAnalyzerStatus]:
+        """Return analyzers that were not evaluated for one scan."""
+        await self.get(scan_id, org_id)
+        result = await self.session.scalars(
+            select(ScanAnalyzerStatus)
+            .where(ScanAnalyzerStatus.scan_id == scan_id)
+            .order_by(ScanAnalyzerStatus.rule_id, ScanAnalyzerStatus.created_at)
+        )
+        return list(result.all())
 
     async def reports(self, scan_id: uuid.UUID, org_id: uuid.UUID) -> list[Report]:
         """Return report metadata for one scan."""

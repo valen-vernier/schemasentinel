@@ -44,7 +44,8 @@ comparable until scans are rerun.
 ## Availability and scope
 
 `PERF001` and `PERF002` require engine digest evidence. When a connector cannot read that evidence,
-the scan records those rules in `analyzers_skipped` with a machine-readable reason instead of
-silently treating the performance category as clean. Maintenance rules remain threshold-scoped:
+the scan records those rules as `scan_analyzer_status` rows with `status='not_analyzed'` and a
+machine-readable reason instead of silently treating the performance category as clean. The UI and
+generated reports show them as "No analizado". Maintenance rules remain threshold-scoped:
 small tables and fresh statistics do not produce `MNT` findings, so a healthy demo can score in the
 `85-100` band without suppressing rules or faking evidence.

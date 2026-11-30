@@ -30,9 +30,21 @@ class ScanRead(ORMModel):
     progress: int
     score: float | None
     error: dict[str, object] | None
-    analyzers_skipped: list[dict[str, object]]
     started_at: datetime
     finished_at: datetime | None
+
+
+class AnalyzerStatusRead(ORMModel):
+    """Persisted analyzer that was not evaluated for one scan."""
+
+    id: uuid.UUID
+    scan_id: uuid.UUID
+    rule_id: str
+    category: str
+    analyzer: str
+    reason: str
+    status: str
+    created_at: datetime
 
 
 class FindingRead(ORMModel):

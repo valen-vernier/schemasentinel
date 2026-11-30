@@ -28,6 +28,7 @@ from app.core.security import decode_token
 from app.models.identity import Membership
 from app.models.scan import Scan
 from app.schemas.scan import (
+    AnalyzerStatusRead,
     FindingRead,
     ReportCreate,
     ReportFormat,
@@ -98,6 +99,15 @@ async def get_findings(scan_id: uuid.UUID, context: AuthDep, service: ScanServic
     """Return persisted findings for one scan."""
     findings = await service.findings(scan_id, uuid.UUID(context.org_id))
     return [FindingRead.model_validate(item) for item in findings]
+
+
+@router.get("/scans/{scan_id}/analyzer-status", response_model=list[AnalyzerStatusRead])
+async def get_analyzer_status(
+    scan_id: uuid.UUID, context: AuthDep, service: ScanServiceDep
+) -> list[AnalyzerStatusRead]:
+    """Return analyzers that were not evaluated for one scan."""
+    statuses = await service.analyzer_status(scan_id, uuid.UUID(context.org_id))
+    return [AnalyzerStatusRead.model_validate(item) for item in statuses]
 
 
 @router.get("/connections/{connection_id}/snapshots", response_model=list[SnapshotRead])

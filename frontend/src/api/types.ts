@@ -70,6 +70,17 @@ export interface Snapshot {
   captured_at: string;
 }
 
+export interface AnalyzerStatus {
+  id: string;
+  scan_id: string;
+  rule_id: string;
+  category: string;
+  analyzer: string;
+  reason: string;
+  status: string;
+  created_at: string;
+}
+
 export interface Scan {
   id: string;
   connection_id: string;
@@ -79,7 +90,6 @@ export interface Scan {
   progress: number;
   score: number | null;
   error: Record<string, unknown> | null;
-  analyzers_skipped: Record<string, unknown>[];
   started_at: string;
   finished_at: string | null;
 }

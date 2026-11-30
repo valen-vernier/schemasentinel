@@ -15,7 +15,7 @@ Conventions:
 
 - Category caps sum to 100: `design=20`, `indexes=20`, `data_quality=15`, `pii=15`, `performance=15`, `maintenance=15`.
 - Health bands are `85-100` healthy, `70-84` moderate, `50-69` weak, `30-49` heavily problematic and `<30` critical.
-- `PERF001` and `PERF002` are skipped, not reported as clean, when query-digest evidence is unavailable. Each skipped rule is persisted in `scans.analyzers_skipped` with `rule_id`, `category`, `analyzer` and a machine-readable `reason`.
+- `PERF001` and `PERF002` are skipped, not reported as clean, when query-digest evidence is unavailable. Each skipped rule is persisted in `scan_analyzer_status` with `rule_id`, `category`, `analyzer`, `status='not_analyzed'` and a machine-readable `reason`, and appears as "No analizado" in the UI and reports.
 - Maintenance rules apply only when size, dead-row, vacuum or statistics thresholds are met. Small clean demo tables intentionally emit no `MNT` findings.
 - The clean demo databases are seeded to remain inside the healthy band; the flawed demo databases are seeded to exercise the cataloged IDs and demonstrate calibrated penalties.
 

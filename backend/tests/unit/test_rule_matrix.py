@@ -735,21 +735,17 @@ RULE_MATRIX: tuple[RuleMatrixEntry, ...] = (
         "PERF002",
         lambda: Scenario(
             _context(
-                query_stats=(
-                    QueryStat("variant-fp", "SELECT 1 WHERE id = 1"),
-                    QueryStat("variant-fp", "SELECT 1 WHERE id = 2"),
-                ),
+                query_stats=(QueryStat("variant-fp", "SELECT 1 WHERE id = ?", calls=3, mean_ms=20.0, total_ms=60.0),),
                 settings={"PERF002": RuleSettings(config={"min_variants": 2})},
             )
         ),
         lambda: Scenario(
             _context(
-                query_stats=(QueryStat("variant-fp", "SELECT 1 WHERE id = 1"),),
+                query_stats=(QueryStat("variant-fp", "SELECT 1 WHERE id = ?", calls=1, mean_ms=20.0, total_ms=20.0),),
                 settings={"PERF002": RuleSettings(config={"min_variants": 2})},
             )
         ),
-        "Not demonstrated by demo seed - requires several normalized digest rows sharing one fingerprint above "
-        "PERF002.min_variants.",
+        "Not demonstrated by demo seed - requires repeated normalized executions above PERF002.min_variants.",
     ),
     _entry(
         "PERF003",

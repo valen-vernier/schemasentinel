@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { api, saveBlob } from '@/api/client';
-import type { Finding, Scan, ScanProgress } from '@/api/types';
+import type { AnalyzerStatus, Finding, Scan, ScanProgress } from '@/api/types';
 import { Layout } from '@/components/Layout';
 import { useAuthStore } from '@/store/auth';
 
@@ -17,6 +17,11 @@ export function ScanDetailPage() {
   const findings = useQuery({
     queryKey: ['findings', id],
     queryFn: () => api.findings(id),
+    enabled: Boolean(id) && scan.data?.status === 'done',
+  });
+  const statuses = useQuery({
+    queryKey: ['analyzer-status', id],
+    queryFn: () => api.analyzerStatus(id),
     enabled: Boolean(id) && scan.data?.status === 'done',
   });
   const reports = useQuery({
@@ -45,6 +50,7 @@ export function ScanDetailPage() {
       );
       if (progress.status === 'done') {
         void queryClient.invalidateQueries({ queryKey: ['findings', id] });
+        void queryClient.invalidateQueries({ queryKey: ['analyzer-status', id] });
         void queryClient.invalidateQueries({ queryKey: ['reports', id] });
       }
     };
@@ -113,6 +119,17 @@ export function ScanDetailPage() {
               </article>
             ))}
           </div>
+        </section>
+      )}
+
+      {statuses.data && statuses.data.length > 0 && (
+        <section className="card mt-6">
+          <h2 className="font-semibold">Análisis omitidos</h2>
+          <ul className="mt-3 space-y-1 text-sm">
+            {statuses.data.map((item: AnalyzerStatus) => (
+              <li key={item.id}>{item.rule_id} — No analizado: {item.reason}</li>
+            ))}
+          </ul>
         </section>
       )}
 

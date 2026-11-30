@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { HttpResponse, http } from 'msw';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Finding, Report, Scan } from '@/api/types';
+import type { AnalyzerStatus, Finding, Report, Scan } from '@/api/types';
 import { useAuthStore } from '@/store/auth';
 import { server } from '@/test/setup';
 import { ScanDetailPage } from './ScanDetailPage';
@@ -29,7 +29,6 @@ const scan: Scan = {
   progress: 100,
   score: 87,
   error: null,
-  analyzers_skipped: [],
   started_at: '2026-01-02T10:00:00Z',
   finished_at: '2026-01-02T10:30:00Z',
 };
@@ -65,6 +64,19 @@ const findings: Finding[] = [
   },
 ];
 
+const analyzerStatuses: AnalyzerStatus[] = [
+  {
+    id: 'status-1',
+    scan_id: 'scan-1',
+    rule_id: 'PERF001',
+    category: 'performance',
+    analyzer: 'SlowQueryAnalyzer',
+    reason: 'pg_stat_statements_unavailable',
+    status: 'not_analyzed',
+    created_at: '2026-01-02T10:29:00Z',
+  },
+];
+
 const reports: Report[] = [
   {
     id: 'report-1',
@@ -86,6 +98,7 @@ describe('ScanDetailPage', () => {
     server.use(
       http.get('*/api/v1/scans/scan-1', () => HttpResponse.json(scan)),
       http.get('*/api/v1/scans/scan-1/findings', () => HttpResponse.json(findings)),
+      http.get('*/api/v1/scans/scan-1/analyzer-status', () => HttpResponse.json(analyzerStatuses)),
       http.get('*/api/v1/scans/scan-1/reports', () => HttpResponse.json(reports)),
     );
 
@@ -105,6 +118,7 @@ describe('ScanDetailPage', () => {
     expect(await screen.findByText('Hallazgos (2)')).toBeInTheDocument();
     expect(screen.getByText('Índice faltante en orders')).toBeInTheDocument();
     expect(screen.getByText('Columna sin descripción')).toBeInTheDocument();
+    expect(await screen.findByText('PERF001 — No analizado: pg_stat_statements_unavailable')).toBeInTheDocument();
     expect(await screen.findByText(/PDF · 2026-01-02T10:30/)).toBeInTheDocument();
 
     expect(FakeWebSocket.instances).toHaveLength(1);

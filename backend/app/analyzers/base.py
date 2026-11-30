@@ -48,6 +48,8 @@ class AnalyzerSkip:
 
     rule_id: str
     reason: str
+    category: str = "performance"
+    analyzer: str = ""
 
 
 @dataclass(frozen=True)

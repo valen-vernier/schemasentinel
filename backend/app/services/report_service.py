@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.connectors.base import SchemaSnapshotData
 from app.core.config import Settings
 from app.core.errors import AppError
-from app.models.scan import Finding, Report, Scan, Snapshot
+from app.models.scan import Finding, Report, Scan, ScanAnalyzerStatus, Snapshot
 
 ReportFormat = Literal["html", "pdf", "xlsx"]
 
@@ -40,6 +40,15 @@ class ReportRow:
     evidence: dict[str, object]
 
 
+@dataclass(frozen=True)
+class StatusRow:
+    """One analyzer status as displayed in a report artifact."""
+
+    rule_id: str
+    status: str
+    reason: str
+
+
 def finding_row(item: Finding) -> ReportRow:
     """Convert a persisted finding into a report row."""
     return ReportRow(
@@ -52,11 +61,17 @@ def finding_row(item: Finding) -> ReportRow:
     )
 
 
+def status_row(item: ScanAnalyzerStatus) -> StatusRow:
+    """Convert a persisted analyzer status into a report row."""
+    return StatusRow(rule_id=item.rule_id, status=item.status, reason=item.reason)
+
+
 def render_report_html(
     engine: str,
     database: str,
     score: float | None,
     rows: Sequence[ReportRow],
+    statuses: Sequence[StatusRow] = (),
 ) -> str:
     """Render a Spanish HTML report."""
     body = "".join(
@@ -69,6 +84,10 @@ def render_report_html(
         "</tr>"
         for item in rows
     )
+    status_items = "".join(
+        f"<li>{escape(item.rule_id)} — No analizado: {escape(item.reason)}</li>" for item in statuses
+    )
+    status_section = f"<h2>Análisis omitidos</h2><ul>{status_items}</ul>" if statuses else ""
     score_text = f"{score:.2f}" if score is not None else "-"
     return (
         "<!doctype html><html lang='es'><head><meta charset='utf-8'>"
@@ -80,12 +99,12 @@ def render_report_html(
         f"<p>Motor: {escape(engine)} · Puntaje: {score_text} · Hallazgos: {len(rows)}</p>"
         "<table><thead><tr><th>Regla</th><th>Severidad</th><th>Objeto</th>"
         "<th>Hallazgo</th><th>Recomendación</th></tr></thead>"
-        f"<tbody>{body}</tbody></table></body></html>"
+        f"<tbody>{body}</tbody></table>{status_section}</body></html>"
     )
 
 
-def write_report_xlsx(path: Path, rows: Sequence[ReportRow]) -> None:
-    """Write findings to an XLSX workbook."""
+def write_report_xlsx(path: Path, rows: Sequence[ReportRow], statuses: Sequence[StatusRow] = ()) -> None:
+    """Write findings and analyzer statuses to an XLSX workbook."""
     workbook = Workbook()
     sheet = workbook.active
     sheet.title = "Hallazgos"
@@ -101,27 +120,34 @@ def write_report_xlsx(path: Path, rows: Sequence[ReportRow]) -> None:
                 json.dumps(item.evidence, ensure_ascii=False, default=str),
             ]
         )
+    status_sheet = workbook.create_sheet("No analizados")
+    status_sheet.append(["Regla", "Estado", "Motivo"])
+    for status_item in statuses:
+        status_sheet.append([status_item.rule_id, status_item.status, status_item.reason])
     workbook.save(path)
 
 
-def write_report_pdf(path: Path, rows: Sequence[ReportRow]) -> None:
+def write_report_pdf(path: Path, rows: Sequence[ReportRow], statuses: Sequence[StatusRow] = ()) -> None:
     """Write a PDF, preferring WeasyPrint with a dependency-free fallback."""
     try:
         from weasyprint import HTML
 
-        HTML(string=_render_pdf_html(rows)).write_pdf(str(path))
+        HTML(string=_render_pdf_html(rows, statuses)).write_pdf(str(path))
     except OSError:
-        _write_simple_pdf(path, rows)
+        _write_simple_pdf(path, rows, statuses)
 
 
-def _render_pdf_html(rows: Sequence[ReportRow]) -> str:
+def _render_pdf_html(rows: Sequence[ReportRow], statuses: Sequence[StatusRow]) -> str:
     items = "".join(
         f"<li>{escape(item.rule_id)} — {escape(item.severity)} — {escape(item.object_ref)}: {escape(item.title)}</li>"
         for item in rows
     )
+    status_items = "".join(
+        f"<li>No analizado: {escape(item.rule_id)} — {escape(item.reason)}</li>" for item in statuses
+    )
     return (
         "<!doctype html><html lang='es'><meta charset='utf-8'>"
-        f"<body><h1>Informe SchemaSentinel</h1><ul>{items}</ul></body></html>"
+        f"<body><h1>Informe SchemaSentinel</h1><ul>{items}</ul><ul>{status_items}</ul></body></html>"
     )
 
 
@@ -135,9 +161,10 @@ def _pdf_text(value: str) -> str:
     )
 
 
-def _write_simple_pdf(path: Path, rows: Sequence[ReportRow]) -> None:
+def _write_simple_pdf(path: Path, rows: Sequence[ReportRow], statuses: Sequence[StatusRow]) -> None:
     lines = ["SchemaSentinel - Informe", f"Hallazgos: {len(rows)}"]
     lines.extend(f"{item.rule_id} | {item.severity} | {item.object_ref} | {item.title}" for item in rows[:40])
+    lines.extend(f"No analizado: {item.rule_id} | {item.reason}" for item in statuses[:20])
     stream = "BT /F1 10 Tf 50 790 Td 14 TL\n"
     stream += "\n".join(f"({_pdf_text(line)}) Tj T*" for line in lines)
     stream += "\nET"
@@ -187,8 +214,12 @@ class ReportService:
         snapshot = await self._snapshot_data(scan.snapshot_id, org_id)
         result = await self.session.scalars(select(Finding).where(Finding.scan_id == scan_id))
         rows = [finding_row(item) for item in result.all()]
+        status_result = await self.session.scalars(
+            select(ScanAnalyzerStatus).where(ScanAnalyzerStatus.scan_id == scan_id)
+        )
+        statuses = [status_row(item) for item in status_result.all()]
         score = float(scan.score) if scan.score is not None else None
-        html = render_report_html(snapshot.engine, snapshot.database, score, rows)
+        html = render_report_html(snapshot.engine, snapshot.database, score, rows, statuses)
 
         directory = Path(self.settings.reports_dir)
         directory.mkdir(parents=True, exist_ok=True)
@@ -196,9 +227,9 @@ class ReportService:
         if report_format == "html":
             path.write_text(html, encoding="utf-8")
         elif report_format == "xlsx":
-            write_report_xlsx(path, rows)
+            write_report_xlsx(path, rows, statuses)
         else:
-            write_report_pdf(path, rows)
+            write_report_pdf(path, rows, statuses)
 
         report = Report(
             scan_id=scan_id,

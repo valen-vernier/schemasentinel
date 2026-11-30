@@ -489,6 +489,15 @@ def get_findings(base_url: str, token: str, scan_id: str) -> list[dict[str, Any]
     return findings
 
 
+def get_analyzer_status(base_url: str, token: str, scan_id: str) -> list[dict[str, Any]]:
+    """Fetch analyzer status records for a scan."""
+    response = http_request("GET", f"{base_url}/api/v1/scans/{scan_id}/analyzer-status", token=token)
+    data = expect_status(response, 200, context=f"Get analyzer status for scan {scan_id}")
+    if not isinstance(data, list):
+        fail(f"Analyzer status response for scan {scan_id} is not a list")
+    return [item for item in data if isinstance(item, dict)]
+
+
 def assert_scan_quality(
     scan: dict[str, Any], findings: list[dict[str, Any]], *, score_min: float, score_max: float
 ) -> tuple[float, set[str]]:
@@ -516,15 +525,12 @@ def assert_required_dq_rules(findings: list[dict[str, Any]]) -> None:
     log(f"Required data-quality rules present: {sorted(REQUIRED_DQ_RULES)}")
 
 
-def skipped_summary(scan: dict[str, Any]) -> list[str]:
+def skipped_summary(statuses: list[dict[str, Any]]) -> list[str]:
     """Return a readable list of analyzers skipped during one scan."""
-    skipped = scan.get("analyzers_skipped")
-    if not isinstance(skipped, list):
-        return []
     return [
-        f"{str(item.get('rule_id', 'unknown'))}:{str(item.get('reason', 'unspecified'))}"
-        for item in skipped
-        if isinstance(item, dict)
+        f"{str(item.get('rule_id', 'unknown'))}:not analyzed: {str(item.get('reason', 'unspecified'))}"
+        for item in statuses
+        if str(item.get("status", "not_analyzed")) == "not_analyzed"
     ]
 
 
@@ -618,7 +624,7 @@ def render_summary_table(scan_records: list[dict[str, Any]]) -> str:
     for record in scan_records:
         counts = record.get("findings_by_category", {})
         counts_text = ", ".join(f"{key}={value}" for key, value in sorted(counts.items())) or "none"
-        skipped = record.get("analyzers_skipped", [])
+        skipped = record.get("not_analyzed", [])
         skipped_text = ", ".join(str(item) for item in skipped) or "none"
         lines.append(
             f"| {record.get('engine', 'unknown')} | {record.get('variant', 'unknown')} | "
@@ -795,6 +801,7 @@ def main(argv: list[str]) -> int:
             scan_id = launch_scan(base_url, token, connection_id)
             scan = poll_scan(base_url, token, scan_id, SCAN_TIMEOUT_SECONDS)
             findings = get_findings(base_url, token, scan_id)
+            analyzer_status = get_analyzer_status(base_url, token, scan_id)
             if variant == "clean":
                 score_min, score_max = CLEAN_SCORE_MIN, 100.0
             else:
@@ -804,7 +811,7 @@ def main(argv: list[str]) -> int:
                 assert_required_dq_rules(findings)
                 category_sets.append(categories)
             counts = category_counts(findings)
-            skipped = skipped_summary(scan)
+            skipped = skipped_summary(analyzer_status)
             reports = [
                 create_and_download_report(
                     base_url,
@@ -825,7 +832,7 @@ def main(argv: list[str]) -> int:
                     "score": score,
                     "findings_total": len(findings),
                     "findings_by_category": counts,
-                    "analyzers_skipped": skipped,
+                    "not_analyzed": skipped,
                     "reports": reports,
                 }
             )

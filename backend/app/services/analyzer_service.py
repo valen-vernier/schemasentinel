@@ -37,7 +37,12 @@ def skipped_analyzers(context: ScanContext, analyzers: Sequence[Analyzer]) -> tu
         return ()
     reason = context.query_stats_reason or "query_stats_unavailable"
     return tuple(
-        AnalyzerSkip(rule_id=analyzer.rule_id, reason=reason)
+        AnalyzerSkip(
+            rule_id=analyzer.rule_id,
+            reason=reason,
+            category=analyzer.category,
+            analyzer=type(analyzer).__name__,
+        )
         for analyzer in analyzers
         if analyzer.rule_id in _QUERY_STATS_RULES
     )
