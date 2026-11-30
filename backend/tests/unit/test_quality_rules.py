@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
+
 import pytest
 
 from app.analyzers.base import MetricSnapshot, QualityRuleSpec, RuleSettings, ScanContext
@@ -197,3 +199,27 @@ def test_pii_analyzers_mask_all_evidence() -> None:
     for finding in findings:
         assert "4111111111111111" not in str(finding)
         assert "20000000001" not in str(finding)
+
+
+def test_sampling_keeps_decimal_numeric_evidence_and_real_distinct_count() -> None:
+    salary = summarize_sample(
+        [{"value": Decimal(value)} for value in (10, 11, 12, 13, 14, 15, 16, 17, 18, 1000)],
+        schema="public",
+        table="employees",
+        column="salary_amount",
+        limit=100,
+        config=SampleConfig(outlier_method="iqr", outlier_factor=1.5),
+    )
+    assert salary.outlier_count == 1
+    assert salary.distinct_count == 10
+
+    sku = summarize_sample(
+        [{"value": f"SKU-{index:08d}"} for index in range(1, 101)],
+        schema="public",
+        table="products",
+        column="sku",
+        limit=100,
+    )
+    assert sku.distinct_count == 100
+    assert len(sku.masked_counts) < 100
+    assert "SKU-00000001" not in str(sku)

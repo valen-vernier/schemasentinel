@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
 import math
 import re
+from decimal import Decimal
 from typing import Any
 
 from app.connectors.base import SampleConfig, SampleStats
@@ -153,11 +155,11 @@ def summarize_sample(
             continue
         masked = mask_value(value)
         masked_counts[masked] = masked_counts.get(masked, 0) + 1
-        distinct.add(masked)
+        distinct.add(hashlib.blake2b(str(value).encode("utf-8"), digest_size=8).hexdigest())
         pattern = classify_pattern(value)
         if pattern:
             pattern_counts[pattern] = pattern_counts.get(pattern, 0) + 1
-        if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(float(value)):
+        if isinstance(value, (int, float, Decimal)) and not isinstance(value, bool) and math.isfinite(float(value)):
             numeric_values.append(float(value))
     quantiles, range_violations, outlier_count = _numeric_evidence(numeric_values, config)
     return SampleStats(
