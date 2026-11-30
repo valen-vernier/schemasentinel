@@ -129,6 +129,7 @@ class PostgresConnector(DatabaseConnector):
                 JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
                 LEFT JOIN pg_attrdef ad ON ad.adrelid = c.oid AND ad.adnum = a.attnum
                 WHERE c.relkind IN ('r','p','v') AND n.nspname NOT IN ('pg_catalog','information_schema')
+                  AND LEFT(c.relname, 3) <> 'pg_'
                 ORDER BY n.nspname, c.relname, a.attnum
                 """
             )
