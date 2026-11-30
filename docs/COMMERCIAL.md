@@ -1,12 +1,12 @@
 # Comercial — SchemaSentinel (es-AR)
 
-Documento interno de posicionamiento y entrega. La UI y los informes de usuario están en español (es-AR); el código y la documentación de desarrollo están en inglés. Todas las cifras técnicas verificadas están en [PROJECT_FACTS.md](../PROJECT_FACTS.md).
+Documento interno de posicionamiento y entrega. La UI y los informes de usuario están en español (es-AR); el código y la documentación de desarrollo están en inglés. Todas las cifras técnicas verificadas están en [PROJECT_FACTS.md](PROJECT_FACTS.md).
 
 ## Propuesta de valor
 
 La mayoría de los equipos sabe que su base de datos tiene problemas, pero no puede mostrarle a un cliente una lista priorizada, con evidencia y lenguaje técnico correcto. SchemaSentinel convierte una conexión de solo lectura en un informe accionable: salud, diseño, índices, calidad de datos, PII, rendimiento y mantenimiento, con severidad, evidencia enmascarada y SQL sugerido que **nunca se ejecuta automáticamente**.
 
-Demo verificada en CI: PostgreSQL **23.40 → 100.00** (104 → 0 hallazgos) y MySQL **35.65 → 100.00** (80 → 0 hallazgos) entre la base con defectos y la limpia. Son datos sintéticos; ver [PROJECT_FACTS.md](../PROJECT_FACTS.md) y [informes de ejemplo](../samples/README.md).
+Demo verificada en CI: PostgreSQL **23.40 → 100.00** (104 → 0 hallazgos) y MySQL **35.65 → 100.00** (80 → 0 hallazgos) entre la base con defectos y la limpia. Son datos sintéticos; ver [PROJECT_FACTS.md](PROJECT_FACTS.md) y [informes de ejemplo](samples/README.md).
 
 ## Público objetivo
 
@@ -28,26 +28,26 @@ Precios **sugeridos por el dueño del proyecto**, no cotizaciones firmes. No inc
 | Licencia self-hosted | Despliegue on-premise del núcleo MIT con instalación y configuración asistidas. | USD 400–1000 (pago único) |
 | White-label | Marca propia del entregable y del flujo de auditoría para agencias/consultoras. | USD 800–2000 (pago único) |
 
-Incluido en todos: conexión de solo lectura, reglas del catálogo, evidencia enmascarada, score por categoría e informe en español. El código del núcleo es MIT ([ADR-0004](../adr/0004-license.md), [ADR-0006](../adr/0006-license-rationale.md)); se cobra el servicio operativo, no la licencia del software.
+Incluido en todos: conexión de solo lectura, reglas del catálogo, evidencia enmascarada, score por categoría e informe en español. El código del núcleo es MIT ([ADR-0004](adr/0004-license.md), [ADR-0006](adr/0006-license-rationale.md)); se cobra el servicio operativo, no la licencia del software.
 
 ## Diferenciales
 
 - **On-premise y CLI**: se puede ejecutar sin enviar datos a un SaaS; la CLI funciona de forma standalone.
 - **Informes en español (es-AR)**: pensados para el equipo que va a tomar la decisión, no sólo para un DBA.
 - **SQL accionable pero inerte**: sugerencias concretas, nunca ejecutadas por la plataforma.
-- **Repetible y verificable**: 7 jobs de CI, cobertura combinada 84.24% y reglas con matriz positiva/negativa; ver [PROJECT_FACTS.md](../PROJECT_FACTS.md).
+- **Repetible y verificable**: 7 jobs de CI, cobertura combinada 84.24% y reglas con matriz positiva/negativa; ver [PROJECT_FACTS.md](PROJECT_FACTS.md).
 
 ## Posicionamiento white-label
 
 "SchemaSentinel es el motor de auditoría; vos sos dueño de la relación con el cliente, la marca y la recomendación final."
 
-El campo `organizations.white_label` existe y se expone en la API, pero el rendering por organización hoy no está implementado: la UI sólo persiste tema claro/oscuro local ([ADR-0009](../adr/0009-monaco-editor-and-theme-storage.md)). La marca se entrega hoy mediante forks, report shells propios o plantillas acordadas; no prometer theming por organización como funcionalidad disponible.
+El campo `organizations.white_label` existe y se expone en la API, pero el rendering por organización hoy no está implementado: la UI sólo persiste tema claro/oscuro local ([ADR-0009](adr/0009-monaco-editor-and-theme-storage.md)). La marca se entrega hoy mediante forks, report shells propios o plantillas acordadas; no prometer theming por organización como funcionalidad disponible.
 
 ## Material de venta
 
-- [Propuesta de plantilla](PROPUESTA_PLANTILLA.md)
-- [One-pager](ONE_PAGER.md)
-- [Borradores de LinkedIn](PITCH_LINKEDIN.md)
+- [Propuesta de plantilla](commercial/PROPUESTA_PLANTILLA.md)
+- [One-pager](commercial/ONE_PAGER.md)
+- [Borradores de LinkedIn](commercial/PITCH_LINKEDIN.md)
 
 ## Renovación y retención
 
