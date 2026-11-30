@@ -16,7 +16,7 @@ from app.core.net import validate_target_host
 from app.models.scan import DataDictionaryEntry, Snapshot
 from app.services.connection_service import ConnectionService
 
-_SAFE_IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_SAFE_IDENTIFIER = re.compile(r"^[a-z_][a-z0-9_]*$")
 _MAX_EXPLAIN_PLANS = 10
 
 
