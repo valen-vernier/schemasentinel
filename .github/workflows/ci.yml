@@ -101,6 +101,7 @@ jobs:
           path: coverage-data/integration
       - name: Combine coverage and publish summary
         run: |
+          mkdir -p coverage-reports
           python scripts/combine_coverage.py --unit coverage-data/unit/.coverage.unit --integration coverage-data/integration/.coverage.integration --output coverage-reports/coverage.xml | tee coverage-reports/combined-coverage.txt
           cat coverage-reports/combined-coverage.txt >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
