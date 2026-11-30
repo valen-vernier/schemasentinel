@@ -244,18 +244,21 @@ class PostgresConnector(DatabaseConnector):
 
     async def get_table_stats(self, schema: str, table: str) -> TableStats:
         """Read row counts, scans and vacuum metadata from PostgreSQL statistics."""
+        size_expr = sql.SQL("pg_total_relation_size({relation}::regclass)").format(
+            relation=sql.Identifier(schema, table)
+        )
         async with await self._connect() as connection:
             cursor = await connection.execute(
                 sql.SQL(
                     """
                     SELECT s.n_live_tup, s.n_dead_tup, s.seq_scan, s.seq_tup_read, s.idx_scan,
                            s.last_vacuum, s.last_analyze,
-                           pg_total_relation_size(to_regclass(format('%I.%I', %s, %s))) AS size_bytes
+                           {size_expr} AS size_bytes
                     FROM pg_stat_user_tables s
                     WHERE s.schemaname = %s AND s.relname = %s
                     """
-                ),
-                (schema, table, schema, table),
+                ).format(size_expr=size_expr),
+                (schema, table),
             )
             row = await cursor.fetchone()
         if row is None:
