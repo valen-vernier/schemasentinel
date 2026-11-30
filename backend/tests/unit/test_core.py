@@ -37,6 +37,11 @@ def test_settings_require_production_secrets() -> None:
         Settings(environment="prod", jwt_secret="dev-only-secret", fernet_keys="")
 
 
+def test_settings_reads_sentinel_fernet_keys_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SENTINEL_FERNET_KEYS", "dev-local:key")
+    assert Settings().fernet_keyring == [("dev-local", "key")]
+
+
 @pytest.mark.parametrize(
     ("database_url", "expects_search_path"),
     [

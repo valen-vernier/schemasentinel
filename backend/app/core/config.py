@@ -6,14 +6,20 @@ from functools import lru_cache
 from ipaddress import ip_address, ip_network
 from typing import Self
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     """Runtime configuration loaded from environment variables or a local ``.env`` file."""
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", case_sensitive=False, extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+        populate_by_name=True,
+    )
 
     environment: str = "dev"
     debug: bool = False
@@ -22,7 +28,10 @@ class Settings(BaseSettings):
     jwt_secret: str = "dev-only-secret-set-JWT_SECRET-in-production"
     access_token_minutes: int = 30
     refresh_token_days: int = 7
-    fernet_keys: str = ""
+    fernet_keys: str = Field(
+        default="",
+        validation_alias=AliasChoices("SENTINEL_FERNET_KEYS", "fernet_keys"),
+    )
     cors_origins: str = "http://localhost:5173"
     target_host_allowlist: str = ""
     target_host_denylist: str = "169.254.169.254"
