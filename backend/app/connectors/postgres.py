@@ -250,7 +250,7 @@ class PostgresConnector(DatabaseConnector):
                     """
                     SELECT s.n_live_tup, s.n_dead_tup, s.seq_scan, s.seq_tup_read, s.idx_scan,
                            s.last_vacuum, s.last_analyze,
-                           pg_total_relation_size((%s || '.' || %s)::regclass) AS size_bytes
+                           pg_total_relation_size(to_regclass(format('%I.%I', %s, %s))) AS size_bytes
                     FROM pg_stat_user_tables s
                     WHERE s.schemaname = %s AND s.relname = %s
                     """
