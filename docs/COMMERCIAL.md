@@ -1,88 +1,57 @@
-# Commercial notes
+# Comercial — SchemaSentinel (es-AR)
 
-Internal English sales and delivery note. Client-facing UI, reports and proposals default to Spanish (es-AR), with Spanish rule titles and recommendations in the analyzer source and developer-facing English summaries in `docs/RULES_CATALOG.md`.
+Documento interno de posicionamiento y entrega. La UI y los informes de usuario están en español (es-AR); el código y la documentación de desarrollo están en inglés. Todas las cifras técnicas verificadas están en [PROJECT_FACTS.md](../PROJECT_FACTS.md).
 
-## Target audience
+## Propuesta de valor
 
-- SMEs with one or two PostgreSQL or MySQL databases and no dedicated DBA, needing a clear pre-production or quarterly health check.
-- Digital agencies that already manage client systems and want a repeatable audit deliverable they can resell under their own brand.
-- Independent consultants and auditors who need evidence, severity and remediation text without building a custom reporting pipeline.
-- SaaS teams with regulated or Argentine local data, especially where CUIT/CUIL, DNI and phone validation plus PII classification matter.
+La mayoría de los equipos sabe que su base de datos tiene problemas, pero no puede mostrarle a un cliente una lista priorizada, con evidencia y lenguaje técnico correcto. SchemaSentinel convierte una conexión de solo lectura en un informe accionable: salud, diseño, índices, calidad de datos, PII, rendimiento y mantenimiento, con severidad, evidencia enmascarada y SQL sugerido que **nunca se ejecuta automáticamente**.
 
-## Service packages
+Demo verificada en CI: PostgreSQL **23.40 → 100.00** (104 → 0 hallazgos) y MySQL **35.65 → 100.00** (80 → 0 hallazgos) entre la base con defectos y la limpia. Son datos sintéticos; ver [PROJECT_FACTS.md](../PROJECT_FACTS.md) y [informes de ejemplo](../samples/README.md).
 
-Prices below are **suggestions, not quotes**. They are indicative as of 2026-11-29 and must be recalculated with current FX, scope, connection count, data volume and SLA before any proposal is issued.
+## Público objetivo
 
-| Package | Best for | Scope | Suggested USD | Suggested ARS |
-| --- | --- | --- | --- | --- |
-| Starter Diagnostic | SME or first engagement | One connection, one full scan, Spanish PDF report, 60-minute review call | USD 490 one-off | ARS 700,000 one-off |
-| Monthly Audit | SME or product team | Up to 5 connections, weekly scheduled scans, trend report, alert thresholds | USD 990 per month | ARS 1,400,000 per month |
-| Agency White-Label | Agencies and consultants | Up to 25 client workspaces, org-level branding, reusable report template, API access | USD 2,900 per month | ARS 4,200,000 per month |
-| Enterprise On-Prem | Regulated or large teams | Unlimited connections, on-prem deployment, SSO integration, SLA, priority support | USD 7,500+ per month | ARS 11,000,000+ per month |
+- PyMEs con una o dos bases PostgreSQL/MySQL y sin DBA dedicado.
+- Agencias de software que ya gestionan sistemas de clientes y quieren un entregable repetible.
+- Startups que se preparan para due diligence y necesitan ordenar deudas técnicas.
+- Organizaciones que mapean datos personales bajo Ley 25.326 o GDPR (PII, CUIT/CUIL, DNI, teléfono).
+- Consultores y auditores independientes que necesitan evidencia sin armar un pipeline de reportes propio.
 
-Included baseline in every package: read-only scan, catalog findings from the rules catalog, masked evidence, category score and a Spanish user-facing report. Suggested SQL remains advisory and is never executed by SchemaSentinel.
+## Paquetes sugeridos
 
-## White-label positioning
+Precios **sugeridos por el dueño del proyecto**, no cotizaciones firmes. No incluyen IVA ni impuestos locales; cualquier conversión a ARS queda **unverified** hasta consultar la cotización vigente. Ajustar por cantidad de conexiones, volumen, entorno y SLA antes de emitir una propuesta.
 
-The MIT core lets agencies fork, rebrand and self-host without copyleft obligations on client deliverables. Sell the operational wrapper: setup, read-only role hardening, curated rule thresholds, Spanish report templates, scheduled scans and interpretation of findings. `organizations.white_label` exists as an allowlisted payload for future per-workspace theming; current UI theming is a local light/dark preference, so agency branding is delivered through forks or separate report shells today.
+| Paquete | Alcance sugerido | Precio sugerido (USD) |
+| --- | --- | --- |
+| Auditoría | 1 conexión, escaneo de solo lectura, informe PDF en español, sesión de revisión. Entrega objetivo: 48 h. | USD 250–600 (pago único) |
+| Auditoría + remediación | Auditoría más acompañamiento para aplicar correcciones revisadas por el dueño de la base. SchemaSentinel no ejecuta el SQL. | USD 600–1800 (pago único) o USD 20–35/h |
+| Monitoreo mensual | Escaneos programados por base, tendencias y alertas por umbral. | USD 60–150 por base/mes |
+| Licencia self-hosted | Despliegue on-premise del núcleo MIT con instalación y configuración asistidas. | USD 400–1000 (pago único) |
+| White-label | Marca propia del entregable y del flujo de auditoría para agencias/consultoras. | USD 800–2000 (pago único) |
 
-Positioning line: "SchemaSentinel is the audit engine; you own the client relationship, the brand and the final recommendation."
+Incluido en todos: conexión de solo lectura, reglas del catálogo, evidencia enmascarada, score por categoría e informe en español. El código del núcleo es MIT ([ADR-0004](../adr/0004-license.md), [ADR-0006](../adr/0006-license-rationale.md)); se cobra el servicio operativo, no la licencia del software.
 
-## Sales pitch
+## Diferenciales
 
-Most teams know their database has problems but cannot show a client a prioritized, evidence-backed list. SchemaSentinel turns a read-only connection into a Spanish report that separates index, design, data-quality, PII, performance and maintenance issues, with severity and advisory SQL. It is fast to deploy, safe to point at production because it never writes, and easy to resell because the core license permits white-label use.
+- **On-premise y CLI**: se puede ejecutar sin enviar datos a un SaaS; la CLI funciona de forma standalone.
+- **Informes en español (es-AR)**: pensados para el equipo que va a tomar la decisión, no sólo para un DBA.
+- **SQL accionable pero inerte**: sugerencias concretas, nunca ejecutadas por la plataforma.
+- **Repetible y verificable**: 7 jobs de CI, cobertura combinada 84.24% y reglas con matriz positiva/negativa; ver [PROJECT_FACTS.md](../PROJECT_FACTS.md).
 
-## One-page sample proposal template
+## Posicionamiento white-label
 
-```text
-Propuesta de auditoría de base de datos - SchemaSentinel
+"SchemaSentinel es el motor de auditoría; vos sos dueño de la relación con el cliente, la marca y la recomendación final."
 
-Cliente: <nombre>
-Fecha: <fecha>
-Contacto técnico: <nombre y correo>
+El campo `organizations.white_label` existe y se expone en la API, pero el rendering por organización hoy no está implementado: la UI sólo persiste tema claro/oscuro local ([ADR-0009](../adr/0009-monaco-editor-and-theme-storage.md)). La marca se entrega hoy mediante forks, report shells propios o plantillas acordadas; no prometer theming por organización como funcionalidad disponible.
 
-1. Contexto
-<Breve descripcion del sistema, motores y entorno.>
+## Material de venta
 
-2. Alcance
-- Motores: PostgreSQL / MySQL
-- Conexiones incluidas: <n>
-- Base de datos de destino: <nombres o entornos>
-- Ventana de escaneo acordada: <horario>
+- [Propuesta de plantilla](PROPUESTA_PLANTILLA.md)
+- [One-pager](ONE_PAGER.md)
+- [Borradores de LinkedIn](PITCH_LINKEDIN.md)
 
-3. Entregables
-- Escaneo de solo lectura con el catalogo de reglas vigente
-- Informe PDF en espanol con hallazgos, severidad, evidencia enmascarada y SQL sugerido
-- Sesion de revision de 60 minutos con el equipo tecnico
-- Plan de priorizacion de correcciones
+## Renovación y retención
 
-4. Supuestos
-- El cliente crea un rol de solo lectura segun docs/SECURITY.md
-- SchemaSentinel no ejecuta SQL sugerido ni modifica datos
-- El acceso se restringe a las IPs acordadas
-
-5. Inversion sugerida
-Paquete: <Starter / Monthly / Agency / Enterprise>
-Importe sugerido: <USD/ARS segun lista interna, no cotizacion firme>
-
-6. Cronograma sugerido
-Dia 1: alta de conexiones y verificacion de permisos
-Dia 2: ejecucion y validacion de hallazgos
-Dia 3: entrega del informe y sesion de revision
-
-7. Aceptacion
-El informe se considera entregado cuando el cliente recibe el PDF y el plan de priorizacion.
-
-8. Proximos pasos
-Firmar alcance, crear el rol de solo lectura y agendar la ventana de escaneo.
-```
-
-## Renewal and retention
-
-- Lead with trend value: score deltas and recurring findings justify monthly packages better than a one-off PDF.
-- Review thresholds at every renewal so rules reflect the client's current schema and risk tolerance.
-- Suggest annual prepayment with a discount approved by finance; keep the percentage out of public price lists.
-- Track retention by active scheduled scans and report downloads, not only by invoice payment.
-- Starter engagements should include a clear conversion path to Monthly Audit after the review call.
-- Agency White-Label renews when the agency keeps client workspaces active; provide reusable templates to reduce their setup cost.
-- Record churn reasons in the CRM and feed repeated false-positive complaints back into rule tuning.
+- Mostrar tendencias: la diferencia de score y los hallazgos recurrentes justifican el monitoreo mensual mejor que un PDF aislado.
+- Revisar umbrales en cada renovación para que las reglas reflejen el esquema y la tolerancia al riesgo actuales.
+- Medir retención por scans programados activos y descargas de informes, no sólo por pago.
+- Registrar los motivos de baja y devolver los falsos positivos recurrentes al ajuste de reglas.
