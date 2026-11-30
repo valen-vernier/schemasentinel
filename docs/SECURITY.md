@@ -64,11 +64,11 @@ GRANT SELECT ON performance_schema.events_statements_summary_by_digest TO 'senti
 FLUSH PRIVILEGES;
 ```
 
-Verify with `SHOW GRANTS FOR 'sentinel_ro'@'%';`. The result must contain only `SELECT`, `SHOW VIEW` and the optional digest grant. Reject `INSERT`, `UPDATE`, `DELETE`, `CREATE`, `DROP`, `ALTER`, `PROCESS`, `SUPER` and `WITH GRANT OPTION`. The connector starts each read in `START TRANSACTION READ ONLY` and applies `MAX_EXECUTION_TIME`; these are defense in depth, not a substitute for least-privilege grants.
+Verify with `SHOW GRANTS FOR 'sentinel_ro'@'%';`. The result must contain only `SELECT`, `SHOW VIEW` and the optional digest grant. Reject `INSERT`, `UPDATE`, `DELETE`, `CREATE`, `DROP`, `ALTER`, `PROCESS`, `SUPER` and `WITH GRANT OPTION`. The connector sets a session-level read-only transaction (`SET SESSION TRANSACTION READ ONLY`) and applies `MAX_EXECUTION_TIME`; these are defense in depth, not a substitute for least-privilege grants.
 
 ## Fernet key rotation
 
-Credentials use `SENTINEL_FERNET_KEYS` as a comma-separated list of `kid:base64-fernet-key` entries, up to three keys, with the first entry active for new writes. Rotation keeps old keys readable until every row is rewrapped.
+Credentials use `SENTINEL_FERNET_KEYS` as a comma-separated list of `kid:base64-fernet-key` entries, with the first entry active for new writes. The parser does not enforce a maximum key count. Rotation keeps old keys readable until every row is rewrapped.
 
 1. Take a verified backup of the metadata database and confirm restore procedures before starting.
 2. Generate a new key locally and place it directly into the secret manager:
@@ -79,7 +79,7 @@ Credentials use `SENTINEL_FERNET_KEYS` as a comma-separated list of `kid:base64-
 
 3. Set the variable to `<new-kid>:<new-key>,<old-kid>:<old-key>` in the secret manager. Do not print the value in CI logs or commit it.
 4. Restart the API and worker together so both use the same ordered key list.
-5. Run the credential rewrap maintenance job and monitor the count of rows still using the old `kid`. The job reads ciphertext, re-encrypts it and writes only the new envelope version; it never logs plaintext.
+5. Rewrap credentials by rewriting each affected connection row so it is encrypted with the active key; monitor the count of rows still using the old `kid`. v1.0.0 has no dedicated rewrap endpoint or worker job. The rewrite path reads ciphertext, re-encrypts it and writes only the new envelope version; it never logs plaintext.
 6. When no row references the old `kid`, remove it from the list and restart again.
 7. If exposure is suspected, revoke the old key immediately after rewrap, rotate any related JWT secret as a separate step and open an incident record.
 
