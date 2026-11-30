@@ -4,39 +4,73 @@
 
 ![backend CI](https://github.com/valen-vernier/schemasentinel/actions/workflows/ci.yml/badge.svg?branch=master&job=backend)
 ![integration CI](https://github.com/valen-vernier/schemasentinel/actions/workflows/ci.yml/badge.svg?branch=master&job=integration)
+![coverage CI](https://github.com/valen-vernier/schemasentinel/actions/workflows/ci.yml/badge.svg?branch=master&job=coverage)
+![frontend CI](https://github.com/valen-vernier/schemasentinel/actions/workflows/ci.yml/badge.svg?branch=master&job=frontend)
+![docker CI](https://github.com/valen-vernier/schemasentinel/actions/workflows/ci.yml/badge.svg?branch=master&job=docker)
 ![smoke CI](https://github.com/valen-vernier/schemasentinel/actions/workflows/ci.yml/badge.svg?branch=master&job=smoke)
+![secrets CI](https://github.com/valen-vernier/schemasentinel/actions/workflows/ci.yml/badge.svg?branch=master&job=secrets)
 ![combined coverage](https://img.shields.io/badge/combined%20coverage-84.24%25-brightgreen)
 ![license MIT](https://img.shields.io/badge/license-MIT-blue)
 
-SchemaSentinel audita la salud, la calidad y la gobernanza de bases de datos PostgreSQL y MySQL mediante conexiones de solo lectura. Detecta problemas de índices, diseño, calidad de datos, PII, rendimiento y mantenimiento, y convierte cada hallazgo en un informe accionable.
+**Auditorías de salud, calidad y gobernanza de bases de datos que se pueden explicar al cliente.**
 
-Importa para PyMEs, agencias y consultores porque reemplaza los scripts SQL ad hoc y las revisiones manuales por auditorías repetibles: se puede explicar al cliente qué está mal, por qué importa y qué SQL sugiere aplicar el dueño de la base. La UI y los informes destinados al usuario están en español (es-AR); el código y la documentación de desarrollo están en inglés. El SQL sugerido nunca se ejecuta automáticamente.
+SchemaSentinel se conecta en **solo lectura** a PostgreSQL o MySQL, ejecuta reglas verificables y convierte cada hallazgo en un informe en español (es-AR) con severidad, evidencia enmascarada y SQL sugerido. El SQL **nunca se ejecuta automáticamente**.
 
-### Inicio rápido
+Está pensado para PyMEs sin DBA dedicado, agencias de desarrollo, consultores y startups que necesitan repetir una auditoría antes de producción, en una revisión trimestral o en una due diligence. Reemplaza los scripts SQL ad hoc por un proceso reproducible: se puede mostrar qué está mal, por qué importa y qué debería revisar el dueño de la base.
+
+### Antes / después (bases de demostración sintéticas)
+
+| Motor | Base con defectos | Base limpia | Hallazgos (con defectos → limpia) |
+| --- | ---: | ---: | --- |
+| PostgreSQL | 23.40 | 100.00 | 104 → 0 |
+| MySQL | 35.65 | 100.00 | 80 → 0 |
+
+Cifras, desglose por categoría y método de obtención: [PROJECT_FACTS.md](docs/PROJECT_FACTS.md). Informes reales generados por CI: [docs/samples](docs/samples/README.md).
+
+### Inicio rápido (verificado contra el job `smoke` de CI)
 
 ```bash
-docker compose up --build
+git clone https://github.com/valen-vernier/schemasentinel.git
+cd schemasentinel
+cp .env.example .env
+# Reemplazá JWT_SECRET y SENTINEL_FERNET_KEYS; en local Compose tiene valores dev-only.
+docker compose up --build -d --wait --wait-timeout 300
 ```
 
-- API: `http://localhost:8000`
-- UI: `http://localhost:5173`
-- La metadata DB no crea usuarios de demostración. Registrá el primer usuario con `POST /api/v1/auth/register` y luego iniciá sesión en la UI con esas credenciales.
-- Las bases de demostración exponen el rol de solo lectura `demo_ro` (PostgreSQL y MySQL).
+El job `smoke` de CI usa exactamente ese `docker compose up --build -d --wait --wait-timeout 300` y luego ejecuta `scripts/smoke.py`.
 
-El entorno levanta la metadata DB, Redis, API, worker ARQ, frontend y dos bases de demostración con defectos intencionales.
+- API: `http://localhost:8000` · UI: `http://localhost:5173`
+- No hay usuarios sembrados. Creá el primero con `POST /api/v1/auth/register` y luego iniciá sesión en la UI.
+- En Conexiones → Nueva conexión usá el rol de solo lectura `demo_ro` (contraseña local de demo `demo_ro`):
+
+| Variante | Host:puerto | Base | Motor |
+| --- | --- | --- | --- |
+| Con defectos | `demo-postgres:5432` | `demo` | PostgreSQL |
+| Limpia | `demo-postgres-clean:5432` | `demo_clean` | PostgreSQL |
+| Con defectos | `demo-mysql:3306` | `demo` | MySQL |
+| Limpia | `demo-mysql-clean:3306` | `demo_clean` | MySQL |
+
+Luego presioná **Escanear** y abrí el detalle del scan. Para reproducir los 11 hallazgos de calidad de datos, importá el YAML de reglas que usa `scripts/smoke.py` en `import_demo_quality_rules`. El script completo de verificación es:
+
+```bash
+python scripts/smoke.py --no-start --artifacts-dir artifacts/smoke-reports --summary-json artifacts/smoke-summary.json --timeout 300
+```
 
 ### CLI
 
 ```bash
 cd backend
-python -m app.cli scan --dsn 'postgresql://demo_ro:demo_ro@127.0.0.1:5432/demo' --engine postgres --format pdf --out report.pdf
+.venv/Scripts/python -m app.cli scan --dsn 'postgresql://demo_ro:demo_ro@127.0.0.1:5432/demo' --engine postgres --format pdf --out report.pdf
+.venv/Scripts/python -m app.cli scan --dsn 'mysql://demo_ro:demo_ro@127.0.0.1:3306/demo_clean' --engine mysql --format html --out clean.html
 ```
 
-Con el paquete instalado también está disponible `sentinel scan --dsn ... --engine postgres --format pdf --out report.pdf`. Nunca pongas contraseñas reales en ejemplos ni en logs; el DSN se pasa al proceso y no se imprime en la salida.
+En POSIX usá `.venv/bin/python`. Con el paquete instalado también existe `sentinel scan --dsn ... --engine postgres --format xlsx --out report.xlsx`. Los DSN reales no se imprimen; nunca pongas contraseñas de producción en ejemplos ni en logs.
 
 ### Cómo funcionan las reglas
 
-Cada regla es un `Analyzer` registrado con `@register_analyzer`. El registry filtra por motor, la regla recibe un `ScanContext` de solo lectura (snapshot, estadísticas y contadores muestreados) y devuelve `FindingDraft` unificados. Esos hallazgos alimentan el scoring por categoría, la UI, el diff y los informes HTML/PDF/XLSX. Las reglas de calidad de datos son declarativas (YAML) y los umbrales se pueden activar, desactivar o sobrescribir por organización. La evidencia guarda conteos, patrones y ejemplos enmascarados; nunca filas crudas de PII.
+Cada regla es un `Analyzer` registrado con `@register_analyzer`. El registry filtra por motor, la regla recibe un `ScanContext` de solo lectura (snapshot, estadísticas y contadores muestreados) y devuelve `FindingDraft`. Esos hallazgos alimentan el scoring por categoría, la UI, el diff y los informes HTML/PDF/XLSX. Hay **40 IDs de regla catalogados y 36 plugins registrados**; el detalle por categoría y motor está en [PROJECT_FACTS.md](docs/PROJECT_FACTS.md).
+
+Las reglas de calidad de datos son declarativas (YAML) y los umbrales se pueden activar, desactivar o sobrescribir por organización. La evidencia guarda conteos, patrones y ejemplos enmascarados; nunca filas crudas de PII. Cuando una regla de rendimiento no puede ejecutarse por permisos o extensión faltante, se registra como `not_analyzed`, no como "sin problemas".
 
 ### Arquitectura
 
@@ -61,9 +95,19 @@ flowchart TB
   CLI[Typer CLI] --> C
 ```
 
-### Informe de ejemplo
+Las etapas del scan son `connecting → introspecting → analyzing:<rule_id> → scoring → reporting → done`. Más detalle en [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-El archivo [`docs/samples/sample-report.html`](docs/samples/sample-report.html) muestra la estructura del informe HTML con datos ficticios. Las capturas y los GIF se agregarán cuando existan artefactos reales; no se referencian archivos inexistentes.
+### Demo (GIF pendiente)
+
+> Placeholder: `docs/assets/demo.gif` — recorrido de 45–60 s. Guion en [DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md).
+
+### Informes de ejemplo
+
+- [PostgreSQL con defectos (HTML)](docs/samples/postgres_flawed_report.html) · [PDF](docs/samples/postgres_flawed_report.pdf) · [XLSX](docs/samples/postgres_flawed_report.xlsx)
+- [MySQL con defectos (HTML)](docs/samples/mysql_flawed_report.html) · [PDF](docs/samples/mysql_flawed_report.pdf) · [XLSX](docs/samples/mysql_flawed_report.xlsx)
+- [PostgreSQL limpio (PDF)](docs/samples/postgres_clean_report.pdf) · [MySQL limpio (PDF)](docs/samples/mysql_clean_report.pdf)
+
+Son archivos reales generados por CI desde datos sintéticos, no maquetas con números inventados.
 
 ### Agregar una regla en menos de 20 líneas
 
@@ -95,108 +139,91 @@ class MissingPrimaryKey:
         ]
 ```
 
+### Seguridad, resumen
+
+- Rol `sentinel_ro` de solo lectura en la base destino; el conector rechaza roles con privilegios de escritura.
+- Transacciones de solo lectura, timeouts y límites de filas; validación de host/IP contra listas de allow/deny (SSRF).
+- Credenciales cifradas con Fernet y envelopes versionados (`SENTINEL_FERNET_KEYS`), con rotación documentada.
+- Evidencia de PII enmascarada y SQL sugerido renderizado como texto inerte: no hay ruta de ejecución.
+
+Detalle completo, scripts de permisos y rotación: [SECURITY.md](docs/SECURITY.md).
+
+### Limitaciones conocidas
+
+- Sólo PostgreSQL y MySQL; no hay conectores para otros motores.
+- PERF001/PERF002 requieren `pg_stat_statements` (PostgreSQL) o `performance_schema` con el consumidor `statements_digest` (MySQL) y permisos específicos. Sin eso se marcan `not_analyzed`.
+- `IDX003` consume contadores de uso de índices que hoy no se poblarán en los scans de la API; no dispara en ese flujo.
+- `SEC001`–`SEC003` están documentadas como trabajo futuro: no se emiten hallazgos de seguridad.
+- La CLI implementa sólo `scan`; el diff de esquemas existe en la API, no como subcomando CLI.
+- `white_label` se persiste pero el theming por organización aún no se renderiza; la UI tiene tema claro/oscuro local.
+- Los planes `EXPLAIN` los sintetiza el propio scanner (`SELECT * ... ORDER BY 1`, máximo 10); no se aceptan planes proporcionados por el usuario.
+- MNT002/MNT003 son específicas de PostgreSQL; las estadísticas de mantenimiento de MySQL son menos granulares.
+- El PDF usa WeasyPrint y tiene un fallback mínimo si faltan librerías Pango; ese fallback limita la cantidad de hallazgos incluidos.
+- El GIF de demo y la landing page pública todavía no están publicados; ver [PROJECT_FACTS.md](docs/PROJECT_FACTS.md).
+
 ### Pruebas y verificación
 
 ```bash
-make backend-test          # unit tests + API SQLite, cobertura >=80%
-make backend-test-integration  # contenedores Docker reales
-make coverage-report       # informes JSON separados: unit.json e integration.json
-make frontend-check        # lint, typecheck, Vitest con MSW y build
-make secret-scan           # historial Git completo
-python scripts/smoke.py    # extremo a extremo sin make; también funciona con stack ya iniciado
+make backend-test               # 158 tests por omisión (146 unit + 12 API SQLite)
+make backend-test-integration   # 8 tests Docker/testcontainers
+make coverage-report            # unit.json e integration.json separados
+make frontend-check             # ESLint, TypeScript, Vitest (4 tests) y build
+make secret-scan                # historial Git completo
+python scripts/smoke.py         # extremo a extremo; también acepta --no-start
 ```
 
-CI ejecuta `integration` y `smoke` en jobs separados con Docker preinstalado. Publica `combined-coverage-xml`, los reportes PDF/XLSX/HTML y `smoke-summary.json` con el score y los hallazgos por categoría de cada motor. `backend-test-integration`, `coverage-report` y `smoke` requieren Docker en ejecución; la suite por omisión excluye esas pruebas. La matriz positiva/negativa de cada regla está en [Rules test matrix](docs/RULES_TEST_MATRIX.md).
+La combinación de cobertura es 84.24% según el artefacto `combined-coverage-xml` del CI. Ver [PROJECT_FACTS.md](docs/PROJECT_FACTS.md) para comandos, artefactos y cifras exactas. La matriz positiva/negativa de cada regla está en [RULES_TEST_MATRIX.md](docs/RULES_TEST_MATRIX.md).
 
 ### Documentación
 
+- [Datos verificados del proyecto](docs/PROJECT_FACTS.md)
 - [Arquitectura](docs/ARCHITECTURE.md)
 - [Catálogo de reglas](docs/RULES_CATALOG.md)
 - [Matriz de pruebas de reglas](docs/RULES_TEST_MATRIX.md)
 - [Seguridad](docs/SECURITY.md)
-- [Comercial](docs/COMMERCIAL.md)
-- [Notas de versión](docs/RELEASE_NOTES.md)
-- [ADR-0001: particionar findings](docs/adr/0001-partition-findings.md)
-- [ADR-0002: Fernet con envelopes](docs/adr/0002-fernet-envelope.md)
-- [ADR-0003: reglas de calidad declarativas](docs/adr/0003-declarative-quality-rules.md)
-- [ADR-0004: licencia MIT](docs/adr/0004-license.md)
-- [ADR-0005: datos demo deterministas](docs/adr/0005-demo-data.md)
-- [ADR-0006: justificación de licencia](docs/adr/0006-license-rationale.md)
-- [ADR-0007: transporte WebSocket](docs/adr/0007-websocket-transport.md)
-- [ADR-0008: ARQ vs Celery](docs/adr/0008-arq-vs-celery.md)
-- [ADR-0009: editor Monaco y tema white-label](docs/adr/0009-monaco-editor-and-theme-storage.md)
+- [Guion de demo](docs/DEMO_SCRIPT.md)
+- [Comercial](docs/COMMERCIAL.md) · [Propuesta](docs/commercial/PROPUESTA_PLANTILLA.md) · [One-pager](docs/commercial/ONE_PAGER.md) · [Posts LinkedIn (borradores)](docs/commercial/PITCH_LINKEDIN.md)
+- [CV entry](docs/CV_ENTRY.md)
+- [Changelog](CHANGELOG.md) · [Notas de versión](docs/RELEASE_NOTES.md) · [Release v1.0.0](docs/RELEASE_v1.0.0.md)
+- ADRs: [0001](docs/adr/0001-partition-findings.md), [0002](docs/adr/0002-fernet-envelope.md), [0003](docs/adr/0003-declarative-quality-rules.md), [0004](docs/adr/0004-license.md), [0005](docs/adr/0005-demo-data.md), [0006](docs/adr/0006-license-rationale.md), [0007](docs/adr/0007-websocket-transport.md), [0008](docs/adr/0008-arq-vs-celery.md), [0009](docs/adr/0009-monaco-editor-and-theme-storage.md), [0010](docs/adr/0010-scoring-calibration.md)
 
 ## English
 
-SchemaSentinel audits database health, data quality and governance for PostgreSQL and MySQL over read-only connections. It detects indexing, design, data-quality, PII, performance and maintenance issues, then turns every finding into an actionable report.
+SchemaSentinel audits PostgreSQL and MySQL health, data quality and governance through **read-only** connections. It turns each finding into a Spanish (es-AR) report with severity, masked evidence and advisory SQL that is **never executed automatically**.
 
-It matters to SMEs, agencies and consultants because it replaces ad-hoc SQL scripts and manual reviews with repeatable audits: you can show a client what is wrong, why it matters and which SQL the database owner should review. The product UI and user-facing reports are Spanish (es-AR) strings in the analyzer source; code and developer documentation are English. Suggested SQL is never executed automatically.
+It is aimed at SMEs without a dedicated DBA, agencies, consultants and startups preparing for production reviews or due diligence. Verified demo results: PostgreSQL 23.40 flawed → 100.00 clean (104 → 0 findings); MySQL 35.65 → 100.00 (80 → 0). Every number, command and source is in [PROJECT_FACTS.md](docs/PROJECT_FACTS.md).
 
-### Quick start
+### Quick start (matches the CI `smoke` job)
 
 ```bash
-docker compose up --build
+git clone https://github.com/valen-vernier/schemasentinel.git
+cd schemasentinel
+cp .env.example .env
+# set JWT_SECRET and SENTINEL_FERNET_KEYS; Compose has dev-only defaults for local use
+docker compose up --build -d --wait --wait-timeout 300
 ```
 
-- API: `http://localhost:8000`
-- UI: `http://localhost:5173`
-- The metadata database does not seed application users. Create the first one with `POST /api/v1/auth/register`, then sign in through the UI.
-- Demo databases expose the `demo_ro` read-only role.
-
-Compose starts the metadata DB, Redis, API, ARQ worker, frontend and two seed databases with intentionally bad schemas and data.
+API at `http://localhost:8000`, UI at `http://localhost:5173`. No users are seeded: create one with `POST /api/v1/auth/register`, then sign in. Add a connection using the local `demo_ro` role against `demo-postgres:5432/demo` (flawed) or `demo-postgres-clean:5432/demo_clean` (clean); MySQL equivalents are `demo-mysql` and `demo-mysql-clean`. Launch a scan and open the detail view.
 
 ### CLI
 
 ```bash
 cd backend
-python -m app.cli scan --dsn 'postgresql://demo_ro:demo_ro@127.0.0.1:5432/demo' --engine postgres --format html --out report.html
+.venv/bin/python -m app.cli scan --dsn 'postgresql://demo_ro:demo_ro@127.0.0.1:5432/demo' --engine postgres --format pdf --out report.pdf
 ```
 
-With the installed package, `sentinel scan --dsn ... --engine postgres --format pdf --out report.pdf` is also available. Never put real passwords in examples or logs; the DSN is not printed by the CLI.
+The installed entry point is `sentinel scan --dsn ... --engine postgres --format xlsx --out report.xlsx`. Real DSNs are not printed.
 
-### How rules work
+### Rules, security and limits
 
-Each rule is an `Analyzer` registered with `@register_analyzer`. The registry filters by engine, the rule receives a read-only `ScanContext` (snapshot, statistics and sampled counters) and returns unified `FindingDraft` objects. Findings feed category scoring, the UI, diff and HTML/PDF/XLSX reports. Data-quality rules are declarative (YAML) and thresholds can be enabled, disabled or overridden per organization. Evidence stores counts, patterns and masked examples only; raw PII rows never leave the target.
+Each rule is an `Analyzer` registered with `@register_analyzer`; there are 40 cataloged rule IDs and 36 registered plugins. Data-quality rules are declarative YAML; evidence is masked and missing digest evidence is reported as `not_analyzed`. Credentials use versioned Fernet envelopes, target hosts are validated against allow/deny lists, and suggested SQL is inert text.
 
-### Architecture
+Known limits: PostgreSQL and MySQL only; digest rules need `pg_stat_statements`/`performance_schema` grants; `IDX003` has no populated index-usage input in API scans; `SEC001`–`SEC003` are future work; the CLI only has `scan`; organization white-label rendering is future work; EXPLAIN plans are synthesized by the scanner; PDF has a minimal fallback; the demo GIF and landing page are not published yet.
 
-The Mermaid diagram in the Spanish section is the canonical overview: REST + WebSocket frontend, FastAPI, ARQ worker, analyzer plugins, metadata DB, target connectors and a standalone CLI that connects directly to targets. Stage updates are `connecting → introspecting → analyzing:<rule_id> → scoring → reporting → done`.
+### Verification
 
-### Sample report
-
-[`docs/samples/sample-report.html`](docs/samples/sample-report.html) shows the HTML report layout with fictional data.
-
-### Adding a rule in under 20 lines
-
-See the Spanish section above; the example uses the current `app.analyzers.base` API and returns `FindingDraft` objects.
-
-### Testing and verification
-
-```bash
-make backend-test          # unit and SQLite API tests, coverage >=80%
-make backend-test-integration  # real Docker containers
-make coverage-report       # separate JSON reports: unit.json and integration.json
-make frontend-check        # lint, typecheck, Vitest with MSW and build
-make secret-scan           # full Git history
-python scripts/smoke.py    # standalone end-to-end check; also accepts --no-start
-```
-
-CI runs `integration` and `smoke` in separate jobs with Docker preinstalled. It publishes `combined-coverage-xml`, PDF/XLSX/HTML reports and `smoke-summary.json` with score and findings by category for each engine. `backend-test-integration`, `coverage-report` and `smoke` require a running Docker daemon; the default suite excludes those tests. The positive/negative matrix for every rule is in [Rules test matrix](docs/RULES_TEST_MATRIX.md).
+CI runs 7 jobs (backend, integration, coverage, frontend, docker, smoke, secrets) and publishes coverage XML plus real PDF/HTML/XLSX reports. Locally: `make backend-test` (158 tests), `make backend-test-integration` (8 Docker tests), `make frontend-check` (4 Vitest tests). Combined coverage is 84.24%. See [PROJECT_FACTS.md](docs/PROJECT_FACTS.md) and [sample reports](docs/samples/README.md).
 
 ### Documentation
 
-- [Architecture](docs/ARCHITECTURE.md)
-- [Rules catalog](docs/RULES_CATALOG.md)
-- [Rules test matrix](docs/RULES_TEST_MATRIX.md)
-- [Security](docs/SECURITY.md)
-- [Commercial](docs/COMMERCIAL.md)
-- [Release notes](docs/RELEASE_NOTES.md)
-- [ADR-0001: partition findings](docs/adr/0001-partition-findings.md)
-- [ADR-0002: Fernet envelope](docs/adr/0002-fernet-envelope.md)
-- [ADR-0003: declarative quality rules](docs/adr/0003-declarative-quality-rules.md)
-- [ADR-0004: MIT license](docs/adr/0004-license.md)
-- [ADR-0005: deterministic demo data](docs/adr/0005-demo-data.md)
-- [ADR-0006: license rationale](docs/adr/0006-license-rationale.md)
-- [ADR-0007: WebSocket transport](docs/adr/0007-websocket-transport.md)
-- [ADR-0008: ARQ vs Celery](docs/adr/0008-arq-vs-celery.md)
-- [ADR-0009: Monaco editor and white-label theme](docs/adr/0009-monaco-editor-and-theme-storage.md)
+[Project facts](docs/PROJECT_FACTS.md) · [Architecture](docs/ARCHITECTURE.md) · [Rules catalog](docs/RULES_CATALOG.md) · [Rules test matrix](docs/RULES_TEST_MATRIX.md) · [Security](docs/SECURITY.md) · [Demo script](docs/DEMO_SCRIPT.md) · [Commercial](docs/COMMERCIAL.md) · [CV entry](docs/CV_ENTRY.md) · [Changelog](CHANGELOG.md) · [Release notes](docs/RELEASE_v1.0.0.md)
