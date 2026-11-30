@@ -36,7 +36,7 @@ services:
       SENTINEL_FERNET_KEYS: ${SENTINEL_FERNET_KEYS:-dev-local:3epBTlAo1mdUKiYYTZ-cU7f5tgKncI_79KtoNYphAh4=}
       SAMPLE_ROW_LIMIT: ${SAMPLE_ROW_LIMIT:-1000}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
-      TARGET_HOST_ALLOWLIST: ${TARGET_HOST_ALLOWLIST:-127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,demo-postgres,demo-mysql}
+      TARGET_HOST_ALLOWLIST: ${TARGET_HOST_ALLOWLIST:-127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,demo-postgres,demo-mysql,demo-postgres-clean,demo-mysql-clean}
       TARGET_HOST_DENYLIST: ${TARGET_HOST_DENYLIST:-169.254.169.254}
     ports:
       - "8000:8000"
@@ -113,7 +113,44 @@ services:
       timeout: 5s
       retries: 20
 
+  demo-postgres-clean:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: demo_clean
+      POSTGRES_USER: demo
+      POSTGRES_PASSWORD: demo
+    ports:
+      - "5434:5432"
+    volumes:
+      - ./demo/postgres-clean:/docker-entrypoint-initdb.d:ro
+      - demo-pg-clean-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U demo -d demo_clean"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  demo-mysql-clean:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: demo_clean
+      MYSQL_USER: demo
+      MYSQL_PASSWORD: demo
+      MYSQL_ROOT_PASSWORD: demo-root
+    ports:
+      - "3307:3306"
+    volumes:
+      - ./demo/mysql-clean:/docker-entrypoint-initdb.d:ro
+      - demo-mysql-clean-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-udemo", "-pdemo"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
 volumes:
   metadata-data:
   demo-pg-data:
   demo-mysql-data:
+  demo-pg-clean-data:
+  demo-mysql-clean-data:

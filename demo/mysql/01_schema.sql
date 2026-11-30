@@ -7,10 +7,12 @@ CREATE DATABASE IF NOT EXISTS `demo`
 USE `demo`;
 
 -- demo_ro is the read-only user used by SchemaSentinel scan demos. It can select
--- demo tables only and has no write, CREATE, DROP or GRANT privileges.
+-- demo tables and read-only digest counters, and has no write, CREATE, DROP or GRANT privileges.
 CREATE USER IF NOT EXISTS 'demo_ro'@'%' IDENTIFIED BY 'demo_ro';
 REVOKE ALL PRIVILEGES, GRANT OPTION FROM 'demo_ro'@'%';
 GRANT SELECT ON `demo`.* TO 'demo_ro'@'%';
+GRANT SELECT ON `performance_schema`.setup_consumers TO 'demo_ro'@'%';
+GRANT SELECT ON `performance_schema`.events_statements_summary_by_digest TO 'demo_ro'@'%';
 
 -- Recursive CTEs below generate up to 36000 rows; the default depth of 1000 is too low.
 SET SESSION cte_max_recursion_depth = 100000;

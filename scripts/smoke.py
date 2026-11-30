@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
@@ -26,8 +27,14 @@ REQUIRED_COMPOSE_SERVICES = {
     "worker",
     "demo-postgres",
     "demo-mysql",
+    "demo-postgres-clean",
+    "demo-mysql-clean",
 }
+REQUIRED_DQ_RULES = {f"DQ{index:03d}" for index in range(1, 12)}
+PROBLEMATIC_SCORE_RANGE = (20.0, 90.0)
+CLEAN_SCORE_MIN = 85.0
 REPORT_FORMATS = ("html", "pdf", "xlsx")
+REPO_ROOT = Path(__file__).resolve().parent.parent
 CONTENT_TYPE_PREFIXES = {
     "html": "text/html",
     "pdf": "application/pdf",
@@ -58,7 +65,9 @@ def fail(message: str) -> None:
     raise SmokeError(message)
 
 
-def run_command(command: list[str], *, timeout: int = 600) -> subprocess.CompletedProcess[str]:
+def run_command(
+    command: list[str], *, timeout: int = 600, input_text: str | None = None
+) -> subprocess.CompletedProcess[str]:
     """Run a subprocess command and return its completed process."""
     log(f"$ {' '.join(command)}")
     try:
@@ -68,6 +77,7 @@ def run_command(command: list[str], *, timeout: int = 600) -> subprocess.Complet
             capture_output=True,
             text=True,
             timeout=timeout,
+            input=input_text,
         )
     except FileNotFoundError as exc:
         fail(f"Command not found: {command[0]}")
@@ -247,6 +257,19 @@ def docker_compose_down() -> None:
     """Stop the docker compose stack and remove volumes."""
     run_command(["docker", "compose", "down", "-v"], timeout=300)
 
+
+def run_workload(service: str, client: list[str], path: Path) -> None:
+    """Execute a deterministic read-only workload in one demo container."""
+    if not path.is_file():
+        fail(f"Workload SQL file not found: {path}")
+    log(f"Running workload {path.name} in {service}")
+    run_command(
+        ["docker", "compose", "exec", "-T", service, *client],
+        timeout=180,
+        input_text=path.read_text(encoding="utf-8"),
+    )
+
+
 def register_user(base_url: str) -> tuple[str, str]:
     """Register a unique user and return access token and org id."""
     suffix = uuid.uuid4().hex[:12]
@@ -330,6 +353,35 @@ def import_demo_quality_rules(
 ) -> None:
     """Import deterministic quality rules backed by the seeded demo defects."""
     yaml_text = f"""rules:
+  - name: products_sale_price_null_ratio
+    object_ref: {schema}.products
+    rule_kind: null_ratio
+    column: sale_price
+    max_null_ratio: 0.01
+    enabled: true
+  - name: usr_account_email_duplicates
+    object_ref: {schema}.UsrAccount
+    rule_kind: duplicates
+    columns: [EmailAddress]
+    max_duplicate_groups: 0
+    enabled: true
+  - name: inventory_warehouse_orphans
+    object_ref: {schema}.inventory
+    rule_kind: orphans
+    child_table: {schema}.inventory
+    child_column: warehouse_id
+    parent_table: {schema}.warehouses
+    parent_column: warehouse_id
+    max_orphans: 0
+    enabled: true
+  - name: customers_age_range
+    object_ref: {schema}.customers
+    rule_kind: range
+    column: age
+    minimum: 18
+    maximum: 100
+    max_violations: 0
+    enabled: true
   - name: customers_email_format
     object_ref: {schema}.customers
     rule_kind: format
@@ -337,11 +389,46 @@ def import_demo_quality_rules(
     expected: email
     max_invalid_ratio: 0.0
     enabled: true
+  - name: customers_cuit_format
+    object_ref: {schema}.customers
+    rule_kind: format
+    column: cuit_text
+    expected: cuil
+    max_invalid_ratio: 0.0
+    enabled: true
+  - name: customers_dni_format
+    object_ref: {schema}.customers
+    rule_kind: format
+    column: dni_text
+    expected: dni
+    max_invalid_ratio: 0.0
+    enabled: true
+  - name: customers_phone_format
+    object_ref: {schema}.customers
+    rule_kind: format
+    column: phone3
+    expected: phone
+    max_invalid_ratio: 0.0
+    enabled: true
+  - name: employees_salary_outliers
+    object_ref: {schema}.employees
+    rule_kind: outliers
+    column: salary_amount
+    method: iqr
+    factor: 1.5
+    max_outliers: 0
+    enabled: true
   - name: settings_cardinality
     object_ref: {schema}.settings
     rule_kind: cardinality
     column: setting_value
     max_distinct_ratio: 0.05
+    enabled: true
+  - name: products_sku_cardinality
+    object_ref: {schema}.products
+    rule_kind: cardinality
+    column: sku
+    min_distinct_ratio: 0.9
     enabled: true
 """
     response = http_request(
@@ -402,20 +489,43 @@ def get_findings(base_url: str, token: str, scan_id: str) -> list[dict[str, Any]
     return findings
 
 
-def assert_scan_quality(scan: dict[str, Any], findings: list[dict[str, Any]]) -> set[str]:
-    """Assert score range and collect categories for a scan."""
+def assert_scan_quality(
+    scan: dict[str, Any], findings: list[dict[str, Any]], *, score_min: float, score_max: float
+) -> tuple[float, set[str]]:
+    """Assert score bounds and collect categories for one scan."""
     scan_id = str(scan.get("id", "unknown"))
     score = scan.get("score")
-    if not isinstance(score, (int, float)):
+    if not isinstance(score, (int, float)) or isinstance(score, bool):
         fail(f"Scan {scan_id} missing numeric score: {score!r}")
     score_value = float(score)
-    if not findings:
+    if not findings and score_max < 100:
         fail(f"Scan {scan_id} returned no findings")
     categories = {str(item.get("category")) for item in findings if item.get("category")}
-    if not 0 <= score_value < 100:
-        fail(f"Scan {scan_id} score out of valid flawed-demo range 0..<100: {score_value}")
+    if not score_min <= score_value <= score_max:
+        fail(f"Scan {scan_id} score {score_value:.2f} outside [{score_min:.2f}, {score_max:.2f}]")
     log(f"Scan {scan_id} score={score_value:.2f} categories={sorted(categories)}")
-    return categories
+    return score_value, categories
+
+
+def assert_required_dq_rules(findings: list[dict[str, Any]]) -> None:
+    """Assert that every cataloged data-quality rule fired in a flawed scan."""
+    emitted = {str(item.get("rule_id")) for item in findings}
+    missing = sorted(REQUIRED_DQ_RULES - emitted)
+    if missing:
+        fail(f"Missing demo data-quality findings: {', '.join(missing)}")
+    log(f"Required data-quality rules present: {sorted(REQUIRED_DQ_RULES)}")
+
+
+def skipped_summary(scan: dict[str, Any]) -> list[str]:
+    """Return a readable list of analyzers skipped during one scan."""
+    skipped = scan.get("analyzers_skipped")
+    if not isinstance(skipped, list):
+        return []
+    return [
+        f"{str(item.get('rule_id', 'unknown'))}:{str(item.get('reason', 'unspecified'))}"
+        for item in skipped
+        if isinstance(item, dict)
+    ]
 
 
 def create_and_download_report(
@@ -489,6 +599,64 @@ def validate_combined_categories(category_sets: list[set[str]]) -> None:
     log(f"Required categories present: {sorted(found)}")
 
 
+def category_counts(findings: list[dict[str, Any]]) -> dict[str, int]:
+    """Count findings by category for one scan."""
+    counts: dict[str, int] = {}
+    for item in findings:
+        category = str(item.get("category", ""))
+        if category:
+            counts[category] = counts.get(category, 0) + 1
+    return dict(sorted(counts.items()))
+
+
+def render_summary_table(scan_records: list[dict[str, Any]]) -> str:
+    """Render a Markdown table with scores, category counts and analyzer skips."""
+    lines = [
+        "| Engine | Variant | Score | Findings by category | Analyzers skipped |",
+        "| --- | --- | ---: | --- | --- |",
+    ]
+    for record in scan_records:
+        counts = record.get("findings_by_category", {})
+        counts_text = ", ".join(f"{key}={value}" for key, value in sorted(counts.items())) or "none"
+        skipped = record.get("analyzers_skipped", [])
+        skipped_text = ", ".join(str(item) for item in skipped) or "none"
+        lines.append(
+            f"| {record.get('engine', 'unknown')} | {record.get('variant', 'unknown')} | "
+            f"{float(record.get('score', 0.0)):.2f} | {counts_text} | {skipped_text} |"
+        )
+    return "\n".join(lines)
+
+
+def publish_job_summary(table: str) -> None:
+    """Append the smoke table to the GitHub Actions job summary when available."""
+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not summary_path:
+        return
+    with Path(summary_path).open("a", encoding="utf-8") as handle:
+        handle.write("## SchemaSentinel smoke scores\n\n")
+        handle.write(table)
+        handle.write("\n")
+
+
+def assert_clean_scores(scan_records: list[dict[str, Any]]) -> None:
+    """Assert that each clean demo scores above its flawed counterpart."""
+    by_engine: dict[str, dict[str, float]] = {}
+    for record in scan_records:
+        engine = str(record.get("engine", ""))
+        variant = str(record.get("variant", ""))
+        score = record.get("score")
+        if isinstance(score, (int, float)) and not isinstance(score, bool):
+            by_engine.setdefault(engine, {})[variant] = float(score)
+    for engine, scores in sorted(by_engine.items()):
+        clean = scores.get("clean")
+        problematic = scores.get("problematic")
+        if clean is None or problematic is None:
+            fail(f"Missing comparable scores for engine {engine}: {scores}")
+        if clean <= problematic:
+            fail(f"Clean score {clean:.2f} did not exceed flawed score {problematic:.2f} for {engine}")
+        log(f"Clean score exceeds flawed score for {engine}: {clean:.2f} > {problematic:.2f}")
+
+
 def parse_args(argv: list[str]) -> argparse.Namespace:
     """Parse command-line arguments."""
     parser = argparse.ArgumentParser(description="SchemaSentinel Docker smoke test")
@@ -548,6 +716,10 @@ def main(argv: list[str]) -> int:
             (
                 "postgres",
                 "public",
+                "problematic",
+                "demo-postgres",
+                REPO_ROOT / "demo/postgres/02_workload.sql",
+                ["psql", "-U", "demo", "-d", "demo", "-v", "ON_ERROR_STOP=1"],
                 create_connection(
                     base_url,
                     token,
@@ -562,6 +734,10 @@ def main(argv: list[str]) -> int:
             (
                 "mysql",
                 "demo",
+                "problematic",
+                "demo-mysql",
+                REPO_ROOT / "demo/mysql/02_workload.sql",
+                ["mysql", "-u", "demo", "-pdemo", "demo"],
                 create_connection(
                     base_url,
                     token,
@@ -573,21 +749,62 @@ def main(argv: list[str]) -> int:
                     database_name="demo",
                 ),
             ),
+            (
+                "postgres",
+                "public",
+                "clean",
+                "demo-postgres-clean",
+                REPO_ROOT / "demo/postgres-clean/02_workload.sql",
+                ["psql", "-U", "demo", "-d", "demo_clean", "-v", "ON_ERROR_STOP=1"],
+                create_connection(
+                    base_url,
+                    token,
+                    org_id,
+                    name="Clean Postgres",
+                    engine="postgres",
+                    host="demo-postgres-clean",
+                    port=5432,
+                    database_name="demo_clean",
+                ),
+            ),
+            (
+                "mysql",
+                "demo_clean",
+                "clean",
+                "demo-mysql-clean",
+                REPO_ROOT / "demo/mysql-clean/02_workload.sql",
+                ["mysql", "-u", "demo", "-pdemo", "demo_clean"],
+                create_connection(
+                    base_url,
+                    token,
+                    org_id,
+                    name="Clean MySQL",
+                    engine="mysql",
+                    host="demo-mysql-clean",
+                    port=3306,
+                    database_name="demo_clean",
+                ),
+            ),
         ]
 
         category_sets: list[set[str]] = []
-        for engine, schema, connection_id in connections:
-            import_demo_quality_rules(base_url, token, org_id, connection_id, schema)
+        for engine, schema, variant, service, workload_path, workload_client, connection_id in connections:
+            run_workload(service, workload_client, workload_path)
+            if variant == "problematic":
+                import_demo_quality_rules(base_url, token, org_id, connection_id, schema)
             scan_id = launch_scan(base_url, token, connection_id)
             scan = poll_scan(base_url, token, scan_id, SCAN_TIMEOUT_SECONDS)
             findings = get_findings(base_url, token, scan_id)
-            categories = assert_scan_quality(scan, findings)
-            category_sets.append(categories)
-            category_counts: dict[str, int] = {}
-            for item in findings:
-                category = str(item.get("category", ""))
-                if category:
-                    category_counts[category] = category_counts.get(category, 0) + 1
+            if variant == "clean":
+                score_min, score_max = CLEAN_SCORE_MIN, 100.0
+            else:
+                score_min, score_max = PROBLEMATIC_SCORE_RANGE
+            score, categories = assert_scan_quality(scan, findings, score_min=score_min, score_max=score_max)
+            if variant == "problematic":
+                assert_required_dq_rules(findings)
+                category_sets.append(categories)
+            counts = category_counts(findings)
+            skipped = skipped_summary(scan)
             reports = [
                 create_and_download_report(
                     base_url,
@@ -602,20 +819,25 @@ def main(argv: list[str]) -> int:
             scan_records.append(
                 {
                     "engine": engine,
+                    "variant": variant,
                     "connection_id": connection_id,
                     "scan_id": scan_id,
-                    "score": scan.get("score"),
+                    "score": score,
                     "findings_total": len(findings),
-                    "findings_by_category": dict(sorted(category_counts.items())),
+                    "findings_by_category": counts,
+                    "analyzers_skipped": skipped,
                     "reports": reports,
                 }
             )
             scan_summaries.append(
-                f"engine={engine} scan={scan_id} score={scan.get('score')} "
-                f"findings_total={len(findings)} findings_by_category={dict(sorted(category_counts.items()))}"
+                f"engine={engine} variant={variant} scan={scan_id} score={score:.2f} "
+                f"findings_total={len(findings)} findings_by_category={counts} skipped={skipped}"
             )
 
         validate_combined_categories(category_sets)
+        assert_clean_scores(scan_records)
+        table = render_summary_table(scan_records)
+        publish_job_summary(table)
         summary_path.write_text(
             json.dumps({"status": "pass", "scans": scan_records}, indent=2, ensure_ascii=False),
             encoding="utf-8",
