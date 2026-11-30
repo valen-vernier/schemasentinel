@@ -8,7 +8,7 @@ from app.analyzers.base import MetricSnapshot, QualityRuleSpec, RuleSettings, Sc
 from app.connectors.base import SampleStats, SchemaSnapshotData
 from app.core.errors import AppError
 from app.quality.models import load_rules_yaml
-from app.quality.validators import validate_rule
+from app.quality.validators import build_quality_metrics, validate_rule
 
 _YAML = """
 rules:
@@ -66,6 +66,34 @@ def test_yaml_loader_validates_rule_kinds() -> None:
     assert exc.value.code == "invalid_quality_rule"
     with pytest.raises(AppError):
         load_rules_yaml("rules:\n  - name: Bad\n    object_ref: t\n    rule_kind: range\n")
+
+
+def test_quality_metrics_are_derived_from_samples() -> None:
+    rules = (
+        QualityRuleSpec("Formato", "public.customers", "format", {"column": "email", "expected": "email"}),
+        QualityRuleSpec(
+            "Cardinalidad", "public.settings", "cardinality", {"column": "setting_value", "max_distinct_ratio": 0.05}
+        ),
+    )
+    email_sample = SampleStats(
+        table="public.customers",
+        column="email",
+        sampled_rows=100,
+        null_count=10,
+        distinct_count=80,
+        pattern_counts={"email": 80},
+    )
+    samples = {
+        ("public.customers", "email"): email_sample,
+        ("public.settings", "setting_value"): SampleStats(
+            table="public.settings", column="setting_value", sampled_rows=100, distinct_count=1
+        ),
+    }
+    metrics = build_quality_metrics(rules, samples, {})
+    assert metrics["public.customers"].invalid_count == 10
+    assert metrics["public.customers"].sample == email_sample
+    assert metrics["public.settings"].distinct_count == 1
+    assert metrics["public.settings"].total_rows == 100
 
 
 def test_validators_emit_masked_evidence_and_expected_ids() -> None:

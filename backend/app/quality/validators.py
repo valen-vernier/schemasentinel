@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from app.analyzers.base import FindingDraft, MetricSnapshot, QualityRuleSpec, ScanContext, Severity, draft
+from app.connectors.base import SampleStats, TableStats
 
 _RULE_SEVERITY: dict[str, Severity] = {
     "null_ratio": "medium",
@@ -19,6 +20,12 @@ _FORMAT_RULE_ID = {
     "dni": "DQ007",
     "phone": "DQ008",
 }
+_FORMAT_PATTERN = {
+    "email": "email",
+    "cuil": "cuit_valid",
+    "dni": "dni",
+    "phone": "phone",
+}
 
 
 def _count(config: dict[str, object], key: str, default: int) -> int:
@@ -34,6 +41,54 @@ def _ratio(config: dict[str, object], key: str, default: float) -> float:
 def _text(config: dict[str, object], key: str, default: str = "") -> str:
     value = config.get(key, default)
     return value if isinstance(value, str) else default
+
+
+def _rule_sample(rule: QualityRuleSpec, samples: dict[tuple[str, str], SampleStats]) -> SampleStats | None:
+    """Find the sampled column that backs one configured rule."""
+    column = rule.config.get("column")
+    if not isinstance(column, str):
+        columns = rule.config.get("columns")
+        column = str(columns[0]) if isinstance(columns, list) and columns else ""
+    return samples.get((rule.object_ref, column)) if column else None
+
+
+def _invalid_count(rule: QualityRuleSpec, sample: SampleStats | None) -> int:
+    """Derive invalid-value count from masked sample aggregates only."""
+    if sample is None:
+        return 0
+    if rule.rule_kind == "format":
+        expected = str(rule.config.get("expected", ""))
+        valid = sample.pattern_counts.get(_FORMAT_PATTERN.get(expected, ""), 0)
+        return max(0, sample.sampled_rows - sample.null_count - valid)
+    return 0
+
+
+def build_quality_metrics(
+    rules: tuple[QualityRuleSpec, ...],
+    samples: dict[tuple[str, str], SampleStats],
+    table_stats: dict[str, TableStats],
+) -> dict[str, MetricSnapshot]:
+    """Build aggregate metrics for configured rules from bounded snapshots."""
+    result: dict[str, MetricSnapshot] = {}
+    for rule in rules:
+        if not rule.enabled:
+            continue
+        sample = _rule_sample(rule, samples)
+        total_rows = sample.sampled_rows if sample is not None else 0
+        if not total_rows:
+            stats = table_stats.get(rule.object_ref)
+            total_rows = stats.row_count if stats is not None else 0
+        duplicate_groups = sum(1 for count in sample.masked_counts.values() if count > 1) if sample is not None else 0
+        result[rule.object_ref] = MetricSnapshot(
+            object_ref=rule.object_ref,
+            total_rows=total_rows,
+            null_count=sample.null_count if sample is not None else 0,
+            distinct_count=sample.distinct_count if sample is not None else 0,
+            duplicate_groups=duplicate_groups if rule.rule_kind == "duplicates" else 0,
+            invalid_count=_invalid_count(rule, sample),
+            sample=sample,
+        )
+    return result
 
 
 def _metric_id(rule: QualityRuleSpec) -> str:
