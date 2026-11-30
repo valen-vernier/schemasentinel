@@ -7,10 +7,14 @@ import pytest
 from app.connectors.base import (
     ColumnInfo,
     ConnectionSpec,
+    ExplainResult,
     ForeignKeyInfo,
     IndexInfo,
+    QueryStat,
+    SampleStats,
     SchemaSnapshotData,
     TableInfo,
+    TableStats,
 )
 from app.connectors.factory import build_spec, make_connector
 from app.connectors.mysql import MySQLConnector
@@ -37,12 +41,24 @@ def test_snapshot_json_roundtrip() -> None:
                 estimated_rows=1000,
             )
         },
+        table_stats={"public.orders": TableStats(schema="public", table="orders", row_count=1000)},
+        samples={
+            "public.orders.total": SampleStats(
+                table="public.orders", column="total", sampled_rows=100, distinct_count=80
+            )
+        },
+        query_stats=(QueryStat(fingerprint="select-orders", sample_text="SELECT * FROM orders", calls=4),),
+        explain_plans=(ExplainResult(plan_text="Seq Scan on orders", node_types=("Seq Scan",), estimated_rows=1000),),
     )
     rebuilt = SchemaSnapshotData.from_json(snapshot.to_json())
     assert rebuilt.tables["public.orders"].columns[0].is_primary_key
     assert rebuilt.tables["public.orders"].indexes[0].columns == ("id",)
     assert rebuilt.tables["public.orders"].foreign_keys[0].ref_table == "public.customers"
     assert rebuilt.tables["public.orders"].estimated_rows == 1000
+    assert rebuilt.table_stats["public.orders"].row_count == 1000
+    assert rebuilt.samples["public.orders.total"].distinct_count == 80
+    assert rebuilt.query_stats[0].fingerprint == "select-orders"
+    assert rebuilt.explain_plans[0].node_types == ("Seq Scan",)
 
 
 def test_sampling_never_keeps_raw_values() -> None:

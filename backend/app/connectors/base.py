@@ -59,11 +59,15 @@ class TableInfo:
 
 @dataclass
 class SchemaSnapshotData:
-    """Serializable in-memory schema snapshot."""
+    """Serializable in-memory schema snapshot including bounded runtime evidence."""
 
     engine: str
     database: str
     tables: dict[str, TableInfo] = field(default_factory=dict)
+    table_stats: dict[str, TableStats] = field(default_factory=dict)
+    samples: dict[str, SampleStats] = field(default_factory=dict)
+    query_stats: tuple[QueryStat, ...] = ()
+    explain_plans: tuple[ExplainResult, ...] = ()
 
     def to_json(self) -> dict[str, object]:
         """Convert to a JSON-serializable dictionary for JSONB storage."""
@@ -80,6 +84,12 @@ class SchemaSnapshotData:
                     "foreign_keys": [asdict(fk) for fk in value.foreign_keys],
                 }
                 for key, value in self.tables.items()
+            },
+            "runtime": {
+                "table_stats": {key: asdict(value) for key, value in self.table_stats.items()},
+                "samples": {key: asdict(value) for key, value in self.samples.items()},
+                "query_stats": [asdict(value) for value in self.query_stats],
+                "explain_plans": [asdict(value) for value in self.explain_plans],
             },
         }
 
@@ -135,6 +145,26 @@ class SchemaSnapshotData:
                 foreign_keys=foreign_keys,
                 estimated_rows=int(raw.get("estimated_rows", 0) or 0),
             )
+        runtime = payload.get("runtime")
+        if isinstance(runtime, dict):
+            stats = runtime.get("table_stats")
+            if isinstance(stats, dict):
+                snapshot.table_stats = {
+                    str(key): _table_stats_from(value) for key, value in stats.items() if isinstance(value, dict)
+                }
+            samples = runtime.get("samples")
+            if isinstance(samples, dict):
+                snapshot.samples = {
+                    str(key): _sample_stats_from(value) for key, value in samples.items() if isinstance(value, dict)
+                }
+            queries = runtime.get("query_stats")
+            if isinstance(queries, list):
+                snapshot.query_stats = tuple(_query_stat_from(value) for value in queries if isinstance(value, dict))
+            plans = runtime.get("explain_plans")
+            if isinstance(plans, list):
+                snapshot.explain_plans = tuple(
+                    _explain_result_from(value) for value in plans if isinstance(value, dict)
+                )
         return snapshot
 
 
@@ -203,6 +233,79 @@ class ExplainResult:
     plan_text: str
     node_types: tuple[str, ...] = ()
     estimated_rows: int = 0
+
+
+def _as_int(value: object) -> int:
+    """Coerce a JSON scalar to int without accepting booleans."""
+    if isinstance(value, bool):
+        return 0
+    if isinstance(value, (int, float, str)):
+        return int(value)
+    return 0
+
+
+def _as_float(value: object) -> float:
+    """Coerce a JSON scalar to float without accepting booleans."""
+    if isinstance(value, bool):
+        return 0.0
+    if isinstance(value, (int, float, str)):
+        return float(value)
+    return 0.0
+
+
+def _table_stats_from(raw: dict[str, object]) -> TableStats:
+    """Rebuild table statistics from stored JSON."""
+    return TableStats(
+        schema=str(raw.get("schema", "")),
+        table=str(raw.get("table", "")),
+        row_count=_as_int(raw.get("row_count")),
+        dead_tuples=_as_int(raw.get("dead_tuples")),
+        seq_scan=_as_int(raw.get("seq_scan")),
+        seq_tup_read=_as_int(raw.get("seq_tup_read")),
+        idx_scan=_as_int(raw.get("idx_scan")),
+        size_bytes=_as_int(raw.get("size_bytes")),
+        last_vacuum=str(raw["last_vacuum"]) if raw.get("last_vacuum") else None,
+        last_analyze=str(raw["last_analyze"]) if raw.get("last_analyze") else None,
+    )
+
+
+def _sample_stats_from(raw: dict[str, object]) -> SampleStats:
+    """Rebuild aggregate sample statistics from stored JSON."""
+    masked = raw.get("masked_counts")
+    patterns = raw.get("pattern_counts")
+    return SampleStats(
+        table=str(raw.get("table", "")),
+        column=str(raw.get("column", "")),
+        sampled_rows=_as_int(raw.get("sampled_rows")),
+        null_count=_as_int(raw.get("null_count")),
+        distinct_count=_as_int(raw.get("distinct_count")),
+        masked_counts={str(key): _as_int(value) for key, value in masked.items()} if isinstance(masked, dict) else {},
+        pattern_counts={str(key): _as_int(value) for key, value in patterns.items()}
+        if isinstance(patterns, dict)
+        else {},
+    )
+
+
+def _query_stat_from(raw: dict[str, object]) -> QueryStat:
+    """Rebuild a normalized query statistic from stored JSON."""
+    return QueryStat(
+        fingerprint=str(raw.get("fingerprint", "")),
+        sample_text=str(raw.get("sample_text", "")),
+        calls=_as_int(raw.get("calls")),
+        total_ms=_as_float(raw.get("total_ms")),
+        mean_ms=_as_float(raw.get("mean_ms")),
+        rows=_as_int(raw.get("rows")),
+    )
+
+
+def _explain_result_from(raw: dict[str, object]) -> ExplainResult:
+    """Rebuild a parsed EXPLAIN result from stored JSON."""
+    nodes = raw.get("node_types")
+    return ExplainResult(
+        plan_text=str(raw.get("plan_text", "")),
+        node_types=tuple(str(item) for item in nodes) if isinstance(nodes, (list, tuple)) else (),
+        estimated_rows=_as_int(raw.get("estimated_rows")),
+    )
 
 
 @dataclass(frozen=True)

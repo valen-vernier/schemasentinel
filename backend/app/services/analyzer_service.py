@@ -22,6 +22,7 @@ from app.connectors.base import SchemaSnapshotData, TableStats
 from app.core.errors import AppError
 from app.models.governance import QualityRule, RuleConfig
 from app.models.scan import Snapshot
+from app.quality.validators import build_quality_metrics
 
 
 class AnalyzerService:
@@ -74,20 +75,22 @@ class AnalyzerService:
         if data.engine not in {"postgres", "mysql"}:
             raise AppError(400, "unsupported_engine", "Snapshot engine is not supported.")
         settings = await self.settings(org_id)
-        table_stats = {
-            table.qualified_name: TableStats(
-                schema=table.schema,
-                table=table.name,
-                row_count=table.estimated_rows,
-            )
+        table_stats = {key: stats for key, stats in data.table_stats.items()} or {
+            table.qualified_name: TableStats(schema=table.schema, table=table.name, row_count=table.estimated_rows)
             for table in data.tables.values()
         }
+        samples = {(sample.table, sample.column): sample for sample in data.samples.values()}
+        quality_rules = await self.quality_rules(org_id, snapshot.connection_id)
         context = ScanContext(
             engine=cast(Engine, data.engine),
             snapshot=data,
             table_stats=table_stats,
+            samples=samples,
+            query_stats=data.query_stats,
+            explain_plans=data.explain_plans,
+            quality_metrics=build_quality_metrics(quality_rules, samples, table_stats),
             settings=settings,
-            quality_rules=await self.quality_rules(org_id, snapshot.connection_id),
+            quality_rules=quality_rules,
         )
         drafts: list[FindingDraft] = []
         for analyzer in get_analyzers(context.engine, settings):

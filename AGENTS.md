@@ -75,6 +75,7 @@ Each phase ends with tests + linters green, an atomic commit, and a short status
 - Settings come from environment / `.env` via `pydantic-settings`; no secrets in the repository.
 - Alembic is the only source of DDL; never `create_all()` outside tests.
 - PostgreSQL metadata sessions set `search_path=app` so unqualified ORM queries resolve to Alembic-managed tables.
+- Snapshots persist bounded runtime evidence (samples, stats, query digests and EXPLAIN plans) for analyzers.
 - All HTTP errors use RFC 7807-style problem details (`type`, `title`, `status`, `detail`, `code`).
 - JSON structured logging with `structlog`-compatible plain dict output to stdout.
 - Connectors only execute `SELECT`/catalog queries inside read-only transactions with statement timeouts and row caps.
