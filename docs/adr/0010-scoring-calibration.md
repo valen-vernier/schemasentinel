@@ -1,0 +1,38 @@
+# ADR-0010: Calibrated scan scoring
+
+- Status: Accepted
+- Date: 2026-11-30
+
+## Context
+
+The original scoring formula summed uncapped severity weights for every finding. Demo scans with
+dozens of repeated findings saturated the score at `0.0`, which made before/after comparisons and
+health bands useless.
+
+## Decision
+
+Scores use explicit category caps that sum to exactly 100:
+
+| Category | Cap |
+| --- | ---: |
+| design | 20 |
+| indexes | 20 |
+| data_quality | 15 |
+| pii | 15 |
+| performance | 15 |
+| maintenance | 15 |
+
+Severity weights are `critical=4`, `high=3`, `medium=2`, `low=1`. Repeated findings of the same
+`rule_id` use a decaying multiplier `f(n) = 1 + 2 * (1 - 2^(-(n - 1)))`, approaching 3. The
+maximum severity for a repeated rule is used. A category saturates at 20 weighted points, so its
+penalty is `cap * min(1, weighted_points / 20)`. The overall score is the sum of the six remaining
+category scores and is always in `[0, 100]`.
+
+Health bands are `85-100` healthy, `70-84` moderate, `50-69` weak, `30-49` heavily problematic,
+and `<30` critical.
+
+## Consequences
+
+Adding a finding can never increase a score. Repeated instances of one rule still matter, but
+cannot dominate a category indefinitely. Historical scores from before this change are not
+comparable until scans are rerun.
