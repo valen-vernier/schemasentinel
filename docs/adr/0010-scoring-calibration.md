@@ -52,9 +52,10 @@ small tables and fresh statistics do not produce `MNT` findings, so a healthy de
 
 ## Verification
 
-CI run `46347531973` at commit `952b20a` produced the accepted smoke baseline. Flawed PostgreSQL
-scored `23.4` with `104` findings (`data_quality 11`, `design 42`, `indexes 21`, `maintenance 16`,
-`performance 2`, `pii 12`); flawed MySQL scored `35.54` with `82` findings (`data_quality 11`,
-`design 42`, `indexes 5`, `maintenance 7`, `performance 5`, `pii 12`). Both clean demos scored
-`100.0` with zero findings. All four scans evaluated `PERF001` and `PERF002`, so `not_analyzed`
-was empty. Combined line coverage was `84.24%`.
+A representative green CI run (`46347882620`) produced flawed PostgreSQL score `23.4` with `103`
+findings (`data_quality 11`, `design 42`, `indexes 20`, `maintenance 16`, `performance 2`, `pii 12`)
+and flawed MySQL score `35.65` with `80` findings (`data_quality 11`, `design 42`, `indexes 5`,
+`maintenance 5`, `performance 5`, `pii 12`). Both clean demos scored `100.0` with zero findings.
+All four scans evaluated `PERF001` and `PERF002`, so `not_analyzed` was empty. Combined line coverage
+was `84.24%`. Finding counts can vary slightly with runtime evidence, but scores stay in the agreed
+bands and clean demos stay at `100.0` with no findings.
