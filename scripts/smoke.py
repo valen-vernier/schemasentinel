@@ -516,6 +516,15 @@ def assert_scan_quality(
     return score_value, categories
 
 
+def assert_clean_scan(scan_id: str, findings: list[dict[str, Any]]) -> None:
+    """Assert that a clean demo emitted no performance findings."""
+    performance = [item for item in findings if item.get("category") == "performance"]
+    if performance:
+        rule_ids = sorted({str(item.get("rule_id", "unknown")) for item in performance})
+        fail(f"Clean scan {scan_id} emitted performance findings: {', '.join(rule_ids)}")
+    log(f"Clean scan {scan_id} has zero performance findings")
+
+
 def assert_required_dq_rules(findings: list[dict[str, Any]]) -> None:
     """Assert that every cataloged data-quality rule fired in a flawed scan."""
     emitted = {str(item.get("rule_id")) for item in findings}
@@ -804,6 +813,7 @@ def main(argv: list[str]) -> int:
             analyzer_status = get_analyzer_status(base_url, token, scan_id)
             if variant == "clean":
                 score_min, score_max = CLEAN_SCORE_MIN, 100.0
+                assert_clean_scan(scan_id, findings)
             else:
                 score_min, score_max = PROBLEMATIC_SCORE_RANGE
             score, categories = assert_scan_quality(scan, findings, score_min=score_min, score_max=score_max)

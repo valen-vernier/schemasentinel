@@ -29,6 +29,8 @@ from app.core.logging import get_logger
 logger = get_logger(__name__)
 
 _WRITE_PRIVILEGES = ("INSERT", "UPDATE", "DELETE", "CREATE", "DROP", "ALTER", "ALL PRIVILEGES")
+_INTERNAL_QUERY_MARKERS = ("performance_schema", "information_schema", "select @@")
+_PICOSECONDS_PER_MS = 1_000_000_000
 
 
 class MySQLConnector(DatabaseConnector):
@@ -317,6 +319,9 @@ class MySQLConnector(DatabaseConnector):
                        AVG_TIMER_WAIT AS mean_wait, SUM_ROWS_EXAMINED AS rows_examined
                 FROM performance_schema.events_statements_summary_by_digest
                 WHERE SCHEMA_NAME = %s AND DIGEST_TEXT LIKE 'SELECT %%'
+                  AND DIGEST_TEXT NOT LIKE 'SELECT @@%%'
+                  AND LOWER(DIGEST_TEXT) NOT LIKE '%%performance_schema%%'
+                  AND LOWER(DIGEST_TEXT) NOT LIKE '%%information_schema%%'
                 ORDER BY SUM_TIMER_WAIT DESC LIMIT 100
                 """,
                 (self.spec.database,),
@@ -326,15 +331,18 @@ class MySQLConnector(DatabaseConnector):
             denied = exc.args[0] in {1044, 1142}
             reason = "performance_schema_access_denied" if denied else "performance_schema_unavailable"
             return QueryStatsResult(available=False, reason=reason)
+        target_rows = [
+            row for row in rows if not any(marker in str(row["query"]).lower() for marker in _INTERNAL_QUERY_MARKERS)
+        ]
         stats = tuple(
             QueryStat(
                 fingerprint=fingerprint(str(row["query"]), "mysql"),
                 sample_text=str(row["query"])[:500],
                 calls=int(row["calls"] or 0),
-                total_ms=float(row["total_wait"] or 0) / 1_000_000,
-                mean_ms=float(row["mean_wait"] or 0) / 1_000_000,
+                total_ms=float(row["total_wait"] or 0) / _PICOSECONDS_PER_MS,
+                mean_ms=float(row["mean_wait"] or 0) / _PICOSECONDS_PER_MS,
                 rows=int(row["rows_examined"] or 0),
             )
-            for row in rows
+            for row in target_rows
         )
         return QueryStatsResult(stats=stats)

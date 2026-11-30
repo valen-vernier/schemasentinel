@@ -37,8 +37,8 @@ Test parameter IDs follow the pattern `<rule-id>-positive` and `<rule-id>-negati
 | PII004 | `PII004-positive` — valid CUIT pattern above match ratio | `PII004-negative` — unrelated column | `customers.cuit_text` and `suppliers.cuit_text`; the CUIT name hint also matches the seeded columns. |
 | PII005 | `PII005-positive` — Luhn-valid card pattern above match ratio | `PII005-negative` — unrelated column | Not demonstrated by demo seed — requires Luhn-valid 13-19 digit values in a card-like column such as `card_number` sampled as `credit_card_luhn`. |
 | PII006 | `PII006-positive` — unmasked renderer enabled | `PII006-negative` — no renderer setting | Not demonstrated by demo seed — requires the `PII006` setting `show_unmasked: true`. |
-| PERF001 | `PERF001-positive` — digest above duration threshold | `PERF001-negative` — fast digest | MySQL smoke workload produces slow digest rows with `mean_ms` above `PERF001.mean_ms`; PostgreSQL may record an explicit skip when `pg_stat_statements` is unavailable. |
-| PERF002 | `PERF002-positive` — multiple variants of one fingerprint | `PERF002-negative` — single variant | Not demonstrated by demo seed — requires several normalized digest rows sharing one fingerprint above `PERF002.min_variants`. |
+| PERF001 | `PERF001-positive` — digest above duration threshold | `PERF001-negative` — fast digest | MySQL and PostgreSQL smoke workloads produce slow `SLEEP`/`pg_sleep` digests above `PERF001.mean_ms`; query digests are ranked by total time and capped at `PERF001.top_n`. |
+| PERF002 | `PERF002-positive` — repeated normalized executions of one fingerprint | `PERF002-negative` — single execution | Both smoke workloads execute literal variants that collapse to one digest above `PERF002.min_variants`; digest call counts are used as the normalized executions proxy. |
 | PERF003 | `PERF003-positive` — Seq Scan node on a large estimate | `PERF003-negative` — index-only plan | Not demonstrated by demo seed — requires an `EXPLAIN` plan with a `Seq Scan` node estimating at least 10,000 rows. |
 | PERF004 | `PERF004-positive` — Sort node on a large estimate | `PERF004-negative` — index-only plan | Not demonstrated by demo seed — requires an `EXPLAIN` plan with a `Sort` node estimating at least 10,000 rows. |
 | PERF005 | `PERF005-positive` — Nested Loop node on a large estimate | `PERF005-negative` — index-only plan | Not demonstrated by demo seed — requires an `EXPLAIN` plan with a `Nested Loop` node estimating at least 10,000 rows. |
@@ -56,7 +56,7 @@ The following rules have no trigger in the demo seed; the table above states the
 - DSN008: `products` is wide but only 2 of its 38 columns are nullable.
 - PII005: no payment-card values are seeded.
 - PII006: renderer masking is configuration only.
-- PERF001, PERF002: no slow-query digest rows are seeded; the MySQL smoke workload creates PERF001 digest rows and `pg_stat_statements` remains optional on PostgreSQL.
+- PERF001, PERF002: no slow-query digest rows are seeded in the database itself; both smoke workloads create slow digest rows at seed time, and connector introspection queries are excluded from digest findings.
 - PERF003, PERF004, PERF005: these rules consume caller-provided `EXPLAIN` plans, which the seed does not capture.
 - MNT001-MNT004: dead tuples, vacuum and analyze timestamps are not seeded as defects; the PostgreSQL seed finishes with `ANALYZE`.
 

@@ -16,6 +16,7 @@ Conventions:
 - Category caps sum to 100: `design=20`, `indexes=20`, `data_quality=15`, `pii=15`, `performance=15`, `maintenance=15`.
 - Health bands are `85-100` healthy, `70-84` moderate, `50-69` weak, `30-49` heavily problematic and `<30` critical.
 - `PERF001` and `PERF002` are skipped, not reported as clean, when query-digest evidence is unavailable. Each skipped rule is persisted in `scan_analyzer_status` with `rule_id`, `category`, `analyzer`, `status='not_analyzed'` and a machine-readable `reason`, and appears as "No analizado" in the UI and reports.
+- Query digest rules exclude connector introspection queries; clean demos must emit zero `performance` findings and score at least `95`.
 - Maintenance rules apply only when size, dead-row, vacuum or statistics thresholds are met. Small clean demo tables intentionally emit no `MNT` findings.
 - The clean demo databases are seeded to remain inside the healthy band; the flawed demo databases are seeded to exercise the cataloged IDs and demonstrate calibrated penalties.
 
@@ -75,7 +76,7 @@ Conventions:
 | ID | Categoría | Gravedad | Motores | Qué detecta | Evidencia | Recomendación | SQL sugerido |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | PERF001 | performance | medium | both | Slow statements above the configured duration threshold in engine digest views. | Normalized fingerprint, p95 duration, call count, digest source. | Inspect the top fingerprints first and add indexes or rewrite the statement. | Advisory index or rewrite template; not executed. |
-| PERF002 | performance | low | both | The same logical query appearing with many literal variants after normalization. | sqlglot fingerprint hash, literal-stripped template, variant count. | Parameterize queries and reuse prepared statements. | None; application change, with optional prepared-statement examples. |
+| PERF002 | performance | low | both | The same logical query running repeatedly with many literal variants after normalization. | sqlglot fingerprint hash, literal-stripped template and digest call count as the normalized executions proxy. | Parameterize queries and reuse prepared statements. | None; application change, with optional prepared-statement examples. |
 | PERF003 | performance | high | both | Sequential scan nodes on large estimated row counts in `EXPLAIN` plans. | Plan-node excerpt, estimated rows, filter predicate, qualified table name. | Add an index supporting the predicate or adjust the query to use an existing key. | Advisory `CREATE INDEX` matching the plan predicate; not executed. |
 | PERF004 | performance | medium | both | Large or disk-backed sort nodes with high cost in query plans. | Sort node, sort keys, estimated rows, temporary or disk usage marker. | Add an index matching the `ORDER BY` prefix or use keyset pagination. | Advisory composite index template; not executed. |
 | PERF005 | performance | high | both | Nested-loop joins over large outer and inner row estimates without a selective lookup index. | Join node, outer and inner estimates, available inner indexes. | Add an inner lookup index, rewrite the join or refresh stale statistics. | Advisory index and `ANALYZE` suggestion; not executed. |

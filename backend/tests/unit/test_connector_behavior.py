@@ -302,10 +302,24 @@ class _MySQLConnector(MySQLConnector):
                 {
                     "query": "SELECT * FROM customers WHERE id = 42",
                     "calls": 4,
-                    "total_wait": 40_000_000,
-                    "mean_wait": 10_000_000,
+                    "total_wait": 40_000_000_000,
+                    "mean_wait": 10_000_000_000,
                     "rows_examined": 400,
-                }
+                },
+                {
+                    "query": "SELECT ENABLED FROM performance_schema.setup_consumers WHERE NAME = 'statements_digest'",
+                    "calls": 20,
+                    "total_wait": 900_000_000_000,
+                    "mean_wait": 45_000_000_000,
+                    "rows_examined": 200,
+                },
+                {
+                    "query": "SELECT @@performance_schema AS enabled",
+                    "calls": 20,
+                    "total_wait": 800_000_000_000,
+                    "mean_wait": 40_000_000_000,
+                    "rows_examined": 20,
+                },
             ]
         return []
 
@@ -340,7 +354,10 @@ async def test_mysql_connector_with_fake_queries() -> None:
     assert "ALL" in explained.node_types
     queries = await connector.get_query_stats()
     assert queries.available
+    assert len(queries.stats) == 1
     assert queries.stats[0].total_ms == 40.0
+    assert queries.stats[0].mean_ms == 10.0
+    assert "performance_schema" not in queries.stats[0].sample_text.lower()
 
 
 @pytest.mark.asyncio
