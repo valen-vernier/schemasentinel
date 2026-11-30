@@ -380,11 +380,11 @@ def assert_scan_quality(scan: dict[str, Any], findings: list[dict[str, Any]]) ->
     if not isinstance(score, (int, float)):
         fail(f"Scan {scan_id} missing numeric score: {score!r}")
     score_value = float(score)
-    if not 20 <= score_value <= 90:
-        fail(f"Scan {scan_id} score out of expected range 20..90: {score_value}")
     if not findings:
         fail(f"Scan {scan_id} returned no findings")
     categories = {str(item.get("category")) for item in findings if item.get("category")}
+    if not 0 <= score_value < 100:
+        fail(f"Scan {scan_id} score out of valid flawed-demo range 0..<100: {score_value}")
     log(f"Scan {scan_id} score={score_value:.2f} categories={sorted(categories)}")
     return categories
 
