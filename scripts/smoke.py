@@ -325,6 +325,35 @@ def create_connection(
     return connection_id
 
 
+def import_demo_quality_rules(
+    base_url: str, token: str, org_id: str, connection_id: str, schema: str
+) -> None:
+    """Import deterministic quality rules backed by the seeded demo defects."""
+    yaml_text = f"""rules:
+  - name: customers_email_format
+    object_ref: {schema}.customers
+    rule_kind: format
+    column: email
+    expected: email
+    max_invalid_ratio: 0.0
+    enabled: true
+  - name: settings_cardinality
+    object_ref: {schema}.settings
+    rule_kind: cardinality
+    column: setting_value
+    max_distinct_ratio: 0.05
+    enabled: true
+"""
+    response = http_request(
+        "POST",
+        f"{base_url}/api/v1/organizations/{org_id}/quality-rules",
+        payload={"yaml": yaml_text, "connection_id": connection_id},
+        token=token,
+    )
+    rules = expect_status(response, 201, context=f"Import quality rules for {schema}")
+    log(f"Imported {len(rules)} quality rules for {schema}")
+
+
 def launch_scan(base_url: str, token: str, connection_id: str) -> str:
     """Launch a scan for a connection and return scan id."""
     response = http_request(
@@ -518,6 +547,7 @@ def main(argv: list[str]) -> int:
         connections = [
             (
                 "postgres",
+                "public",
                 create_connection(
                     base_url,
                     token,
@@ -531,6 +561,7 @@ def main(argv: list[str]) -> int:
             ),
             (
                 "mysql",
+                "demo",
                 create_connection(
                     base_url,
                     token,
@@ -545,7 +576,8 @@ def main(argv: list[str]) -> int:
         ]
 
         category_sets: list[set[str]] = []
-        for engine, connection_id in connections:
+        for engine, schema, connection_id in connections:
+            import_demo_quality_rules(base_url, token, org_id, connection_id, schema)
             scan_id = launch_scan(base_url, token, connection_id)
             scan = poll_scan(base_url, token, scan_id, SCAN_TIMEOUT_SECONDS)
             findings = get_findings(base_url, token, scan_id)
