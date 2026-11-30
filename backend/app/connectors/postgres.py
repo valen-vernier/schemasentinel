@@ -305,6 +305,16 @@ class PostgresConnector(DatabaseConnector):
         """Read normalized digests from pg_stat_statements when available."""
         async with await self._connect() as connection:
             try:
+                preload = await connection.execute(
+                    """
+                    SELECT 1
+                    FROM pg_settings
+                    WHERE name = 'shared_preload_libraries' AND value LIKE '%pg_stat_statements%'
+                    """
+                )
+                if await preload.fetchone() is None:
+                    logger.info("pg_stat_statements_unavailable")
+                    return []
                 cursor = await connection.execute(
                     """
                     SELECT queryid::text AS fingerprint, query, calls, total_exec_time AS total_ms,
