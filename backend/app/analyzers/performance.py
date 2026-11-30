@@ -91,7 +91,7 @@ class SequentialScanPlanAnalyzer:
     supported_engines: frozenset[Engine] = BOTH
 
     def run(self, context: ScanContext) -> list[FindingDraft]:
-        min_rows = context.int_config(self.rule_id, "min_rows", 10_000)
+        min_rows = context.int_config(self.rule_id, "min_rows", 1_000)
         findings: list[FindingDraft] = []
         for plan in context.explain_plans:
             if "Seq Scan" not in plan.node_types or plan.estimated_rows < min_rows:
@@ -128,7 +128,7 @@ class SortPlanAnalyzer:
     supported_engines: frozenset[Engine] = BOTH
 
     def run(self, context: ScanContext) -> list[FindingDraft]:
-        min_rows = context.int_config(self.rule_id, "min_rows", 10_000)
+        min_rows = context.int_config(self.rule_id, "min_rows", 1_000)
         findings: list[FindingDraft] = []
         for plan in context.explain_plans:
             nodes = [node for node in plan.node_types if "Sort" in node]
@@ -161,7 +161,7 @@ class NestedLoopPlanAnalyzer:
     supported_engines: frozenset[Engine] = BOTH
 
     def run(self, context: ScanContext) -> list[FindingDraft]:
-        min_rows = context.int_config(self.rule_id, "min_rows", 10_000)
+        min_rows = context.int_config(self.rule_id, "min_rows", 1_000)
         findings: list[FindingDraft] = []
         for plan in context.explain_plans:
             nodes = [node for node in plan.node_types if "Nested Loop" in node]

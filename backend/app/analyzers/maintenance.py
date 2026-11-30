@@ -24,7 +24,7 @@ class ReclaimableSpaceAnalyzer:
 
     def run(self, context: ScanContext) -> list[FindingDraft]:
         threshold = context.float_config(self.rule_id, "max_dead_ratio", 0.2)
-        min_bytes = context.int_config(self.rule_id, "min_size_bytes", 10_000_000)
+        min_bytes = context.int_config(self.rule_id, "min_size_bytes", 1_000_000)
         findings: list[FindingDraft] = []
         for table in context.snapshot.tables.values():
             stats = context.table_stats.get(table.qualified_name)
@@ -102,7 +102,7 @@ class MissingVacuumAnalyzer:
     supported_engines: frozenset[Engine] = POSTGRES
 
     def run(self, context: ScanContext) -> list[FindingDraft]:
-        min_rows = context.int_config(self.rule_id, "min_rows", 100_000)
+        min_rows = context.int_config(self.rule_id, "min_rows", 1_000)
         findings: list[FindingDraft] = []
         for table in context.snapshot.tables.values():
             stats = context.table_stats.get(table.qualified_name)
@@ -135,8 +135,8 @@ class StaleStatisticsAnalyzer:
     supported_engines: frozenset[Engine] = BOTH
 
     def run(self, context: ScanContext) -> list[FindingDraft]:
-        min_rows = context.int_config(self.rule_id, "min_rows", 100_000)
-        min_bytes = context.int_config(self.rule_id, "min_size_bytes", 10_000_000)
+        min_rows = context.int_config(self.rule_id, "min_rows", 1_000)
+        min_bytes = context.int_config(self.rule_id, "min_size_bytes", 1_000_000)
         findings: list[FindingDraft] = []
         for table in context.snapshot.tables.values():
             stats = context.table_stats.get(table.qualified_name)
