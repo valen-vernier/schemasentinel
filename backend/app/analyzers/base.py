@@ -43,6 +43,22 @@ class FindingDraft:
 
 
 @dataclass(frozen=True)
+class AnalyzerSkip:
+    """One analyzer that was selected but could not run in this scan."""
+
+    rule_id: str
+    reason: str
+
+
+@dataclass(frozen=True)
+class AnalysisResult:
+    """Findings plus explicit analyzer skips for one snapshot."""
+
+    findings: tuple[FindingDraft, ...]
+    skipped: tuple[AnalyzerSkip, ...] = ()
+
+
+@dataclass(frozen=True)
 class MetricSnapshot:
     """Aggregate counters collected for one configured quality rule target."""
 
@@ -106,6 +122,8 @@ class ScanContext:
     samples: dict[tuple[str, str], SampleStats] = field(default_factory=dict)
     index_usage: dict[tuple[str, str], int] = field(default_factory=dict)
     query_stats: tuple[QueryStat, ...] = ()
+    query_stats_available: bool = True
+    query_stats_reason: str = ""
     explain_plans: tuple[ExplainResult, ...] = ()
     quality_metrics: dict[str, MetricSnapshot] = field(default_factory=dict)
     quality_rules: tuple[QualityRuleSpec, ...] = ()

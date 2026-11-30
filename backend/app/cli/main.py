@@ -68,6 +68,7 @@ async def _audit(
     connector = make_connector(spec)
     await connector.verify_read_only()
     snapshot = await connector.introspect_schema()
+    query_stats = await connector.get_query_stats()
     context = ScanContext(
         engine=cast(Engine, selected),
         snapshot=snapshot,
@@ -79,7 +80,9 @@ async def _audit(
             )
             for table in snapshot.tables.values()
         },
-        query_stats=tuple(await connector.get_query_stats()),
+        query_stats=query_stats.stats,
+        query_stats_available=query_stats.available,
+        query_stats_reason=query_stats.reason,
     )
     drafts = []
     for analyzer in get_analyzers(context.engine, context.settings):

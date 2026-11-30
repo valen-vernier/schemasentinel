@@ -67,9 +67,11 @@ def build_quality_metrics(
     rules: tuple[QualityRuleSpec, ...],
     samples: dict[tuple[str, str], SampleStats],
     table_stats: dict[str, TableStats],
+    quality_evidence: dict[str, dict[str, object]] | None = None,
 ) -> dict[str, MetricSnapshot]:
     """Build aggregate metrics for configured rules from bounded snapshots."""
     result: dict[str, MetricSnapshot] = {}
+    evidence = quality_evidence or {}
     for rule in rules:
         if not rule.enabled:
             continue
@@ -79,13 +81,22 @@ def build_quality_metrics(
             stats = table_stats.get(rule.object_ref)
             total_rows = stats.row_count if stats is not None else 0
         duplicate_groups = sum(1 for count in sample.masked_counts.values() if count > 1) if sample is not None else 0
-        result[rule.object_ref] = MetricSnapshot(
+        if rule.rule_kind == "range":
+            invalid_count = sample.range_violations if sample is not None else 0
+        elif rule.rule_kind == "outliers":
+            invalid_count = sample.outlier_count if sample is not None else 0
+        else:
+            invalid_count = _invalid_count(rule, sample)
+        orphan_count = evidence.get(rule.object_ref, {}).get("orphan_count", 0)
+        result[rule.name] = MetricSnapshot(
             object_ref=rule.object_ref,
             total_rows=total_rows,
             null_count=sample.null_count if sample is not None else 0,
             distinct_count=sample.distinct_count if sample is not None else 0,
             duplicate_groups=duplicate_groups if rule.rule_kind == "duplicates" else 0,
-            invalid_count=_invalid_count(rule, sample),
+            orphan_count=orphan_count if isinstance(orphan_count, int) else 0,
+            invalid_count=invalid_count,
+            quantiles=sample.quantiles if sample is not None else {},
             sample=sample,
         )
     return result

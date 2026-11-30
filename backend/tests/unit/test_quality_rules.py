@@ -5,10 +5,11 @@ from __future__ import annotations
 import pytest
 
 from app.analyzers.base import MetricSnapshot, QualityRuleSpec, RuleSettings, ScanContext
-from app.connectors.base import SampleStats, SchemaSnapshotData
+from app.connectors.base import SampleConfig, SampleStats, SchemaSnapshotData
 from app.core.errors import AppError
 from app.quality.models import load_rules_yaml
 from app.quality.validators import build_quality_metrics, validate_rule
+from app.services.sampling import summarize_sample
 
 _YAML = """
 rules:
@@ -45,7 +46,7 @@ def _context() -> ScanContext:
         engine="postgres",
         snapshot=SchemaSnapshotData(engine="postgres", database="demo"),
         quality_metrics={
-            "public.customers": MetricSnapshot(
+            name: MetricSnapshot(
                 object_ref="public.customers",
                 total_rows=100,
                 null_count=15,
@@ -54,6 +55,7 @@ def _context() -> ScanContext:
                 invalid_count=10,
                 sample=_SAMPLE,
             )
+            for name in ("Nulos", "Duplicados", "Correo")
         },
     )
 
@@ -90,10 +92,45 @@ def test_quality_metrics_are_derived_from_samples() -> None:
         ),
     }
     metrics = build_quality_metrics(rules, samples, {})
-    assert metrics["public.customers"].invalid_count == 10
-    assert metrics["public.customers"].sample == email_sample
-    assert metrics["public.settings"].distinct_count == 1
-    assert metrics["public.settings"].total_rows == 100
+    assert metrics["Formato"].invalid_count == 10
+    assert metrics["Formato"].sample == email_sample
+    assert metrics["Cardinalidad"].distinct_count == 1
+    assert metrics["Cardinalidad"].total_rows == 100
+
+
+def test_quality_metrics_derive_numeric_and_orphan_evidence() -> None:
+    rules = (
+        QualityRuleSpec("Rango", "public.orders", "range", {"column": "total", "minimum": 0, "maximum": 100}),
+        QualityRuleSpec("Atipicos", "public.orders", "outliers", {"column": "total", "method": "iqr"}),
+        QualityRuleSpec(
+            "Orfanos",
+            "public.items",
+            "orphans",
+            {
+                "child_table": "public.items",
+                "child_column": "order_id",
+                "parent_table": "public.orders",
+                "parent_column": "id",
+            },
+        ),
+    )
+    sample = summarize_sample(
+        [{"value": value} for value in (10, 11, 12, 13, 14, 15, 250)],
+        schema="public",
+        table="orders",
+        column="total",
+        limit=100,
+        config=SampleConfig(minimum=0, maximum=100),
+    )
+    metrics = build_quality_metrics(
+        rules,
+        {("public.orders", "total"): sample},
+        {},
+        {"public.items": {"orphan_count": 7}},
+    )
+    assert metrics["Rango"].invalid_count == 1
+    assert metrics["Atipicos"].invalid_count == 1
+    assert metrics["Orfanos"].orphan_count == 7
 
 
 def test_validators_emit_masked_evidence_and_expected_ids() -> None:
@@ -105,7 +142,7 @@ def test_validators_emit_masked_evidence_and_expected_ids() -> None:
     ]
     ids: set[str] = set()
     for rule in rules:
-        for finding in validate_rule(context, rule, context.quality_metrics.get(rule.object_ref)):
+        for finding in validate_rule(context, rule, context.quality_metrics.get(rule.name)):
             ids.add(finding.rule_id)
             evidence = str(finding.evidence)
             assert "juan@example.com" not in evidence
@@ -116,7 +153,7 @@ def test_severity_override_applies_to_configured_rule() -> None:
     context = _context()
     context.settings["DQ001"] = RuleSettings(severity_override="critical")
     rule = QualityRuleSpec("Nulos", "public.customers", "null_ratio", {"column": "email", "max_null_ratio": 0.1})
-    findings = validate_rule(context, rule, context.quality_metrics[rule.object_ref])
+    findings = validate_rule(context, rule, context.quality_metrics[rule.name])
     assert findings and findings[0].severity == "critical"
 
 

@@ -29,6 +29,7 @@ const scan: Scan = {
   progress: 100,
   score: 87,
   error: null,
+  analyzers_skipped: [],
   started_at: '2026-01-02T10:00:00Z',
   finished_at: '2026-01-02T10:30:00Z',
 };

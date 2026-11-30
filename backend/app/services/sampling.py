@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import math
 import re
 from typing import Any
 
-from app.connectors.base import SampleStats
+from app.connectors.base import SampleConfig, SampleStats
 
 _PATTERNS: dict[str, re.Pattern[str]] = {
     "email": re.compile(r"^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$"),
@@ -47,6 +48,61 @@ def cuit_ok(value: str) -> bool:
     return check == int(value[-1])
 
 
+def _quantile(sorted_values: list[float], fraction: float) -> float:
+    """Return a linearly interpolated quantile from sorted numeric values."""
+    position = (len(sorted_values) - 1) * fraction
+    lower = math.floor(position)
+    upper = math.ceil(position)
+    if lower == upper:
+        return sorted_values[lower]
+    weight = position - lower
+    return sorted_values[lower] * (1 - weight) + sorted_values[upper] * weight
+
+
+def _bounded_quantile(value: float) -> float:
+    """Round an aggregate quantile so exact sampled values are not persisted."""
+    if abs(value) >= 10_000:
+        return float(round(value / 10_000) * 10_000)
+    return round(value, 2)
+
+
+def _numeric_evidence(values: list[float], config: SampleConfig | None) -> tuple[dict[str, float], int, int]:
+    """Return bounded numeric aggregates, range violations and outlier count."""
+    if not values or config is None:
+        return {}, 0, 0
+    ordered = sorted(values)
+    exact = {
+        "min": ordered[0],
+        "p25": _quantile(ordered, 0.25),
+        "median": _quantile(ordered, 0.5),
+        "p75": _quantile(ordered, 0.75),
+        "max": ordered[-1],
+    }
+    violations = sum(
+        1
+        for value in values
+        if (config.minimum is not None and value < config.minimum)
+        or (config.maximum is not None and value > config.maximum)
+    )
+    outliers = 0
+    if config.outlier_method == "zscore" and len(values) > 1:
+        mean = sum(values) / len(values)
+        variance = sum((value - mean) ** 2 for value in values) / len(values)
+        deviation = math.sqrt(variance)
+        if deviation:
+            outliers = sum(1 for value in values if abs(value - mean) > config.outlier_factor * deviation)
+    elif config.outlier_method == "iqr":
+        lower = exact["p25"]
+        upper = exact["p75"]
+        spread = upper - lower
+        if spread:
+            floor = lower - config.outlier_factor * spread
+            ceiling = upper + config.outlier_factor * spread
+            outliers = sum(1 for value in values if value < floor or value > ceiling)
+    bounded = {key: _bounded_quantile(value) for key, value in exact.items()}
+    return bounded, violations, outliers
+
+
 def mask_value(value: object) -> str:
     """Mask a sampled value so it can never be persisted or displayed in raw form."""
     if value is None:
@@ -75,10 +131,19 @@ def classify_pattern(value: object) -> str | None:
     return None
 
 
-def summarize_sample(rows: list[dict[str, Any]], *, schema: str, table: str, column: str, limit: int) -> SampleStats:
+def summarize_sample(
+    rows: list[dict[str, Any]],
+    *,
+    schema: str,
+    table: str,
+    column: str,
+    limit: int,
+    config: SampleConfig | None = None,
+) -> SampleStats:
     """Convert sampled rows into a :class:`SampleStats` with masked values only."""
     masked_counts: dict[str, int] = {}
     pattern_counts: dict[str, int] = {}
+    numeric_values: list[float] = []
     null_count = 0
     distinct: set[str] = set()
     for row in rows:
@@ -92,6 +157,9 @@ def summarize_sample(rows: list[dict[str, Any]], *, schema: str, table: str, col
         pattern = classify_pattern(value)
         if pattern:
             pattern_counts[pattern] = pattern_counts.get(pattern, 0) + 1
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(float(value)):
+            numeric_values.append(float(value))
+    quantiles, range_violations, outlier_count = _numeric_evidence(numeric_values, config)
     return SampleStats(
         table=f"{schema}.{table}",
         column=column,
@@ -100,4 +168,7 @@ def summarize_sample(rows: list[dict[str, Any]], *, schema: str, table: str, col
         distinct_count=len(distinct),
         masked_counts=dict(sorted(masked_counts.items(), key=lambda item: -item[1])[:20]),
         pattern_counts=pattern_counts,
+        quantiles=quantiles,
+        range_violations=range_violations,
+        outlier_count=outlier_count,
     )

@@ -67,7 +67,10 @@ class SchemaSnapshotData:
     table_stats: dict[str, TableStats] = field(default_factory=dict)
     samples: dict[str, SampleStats] = field(default_factory=dict)
     query_stats: tuple[QueryStat, ...] = ()
+    query_stats_available: bool = True
+    query_stats_reason: str = ""
     explain_plans: tuple[ExplainResult, ...] = ()
+    quality_evidence: dict[str, dict[str, object]] = field(default_factory=dict)
 
     def to_json(self) -> dict[str, object]:
         """Convert to a JSON-serializable dictionary for JSONB storage."""
@@ -89,7 +92,10 @@ class SchemaSnapshotData:
                 "table_stats": {key: asdict(value) for key, value in self.table_stats.items()},
                 "samples": {key: asdict(value) for key, value in self.samples.items()},
                 "query_stats": [asdict(value) for value in self.query_stats],
+                "query_stats_available": self.query_stats_available,
+                "query_stats_reason": self.query_stats_reason,
                 "explain_plans": [asdict(value) for value in self.explain_plans],
+                "quality_evidence": {key: dict(value) for key, value in self.quality_evidence.items()},
             },
         }
 
@@ -160,11 +166,18 @@ class SchemaSnapshotData:
             queries = runtime.get("query_stats")
             if isinstance(queries, list):
                 snapshot.query_stats = tuple(_query_stat_from(value) for value in queries if isinstance(value, dict))
+            snapshot.query_stats_available = bool(runtime.get("query_stats_available", True))
+            snapshot.query_stats_reason = str(runtime.get("query_stats_reason", ""))
             plans = runtime.get("explain_plans")
             if isinstance(plans, list):
                 snapshot.explain_plans = tuple(
                     _explain_result_from(value) for value in plans if isinstance(value, dict)
                 )
+            evidence = runtime.get("quality_evidence")
+            if isinstance(evidence, dict):
+                snapshot.quality_evidence = {
+                    str(key): dict(value) for key, value in evidence.items() if isinstance(value, dict)
+                }
         return snapshot
 
 
@@ -202,6 +215,16 @@ class TableStats:
 
 
 @dataclass(frozen=True)
+class SampleConfig:
+    """Rule-specific aggregate evidence requested during bounded sampling."""
+
+    minimum: float | None = None
+    maximum: float | None = None
+    outlier_method: str = "iqr"
+    outlier_factor: float = 1.5
+
+
+@dataclass(frozen=True)
 class SampleStats:
     """Aggregate statistics from a bounded sample; never contains raw values."""
 
@@ -212,6 +235,9 @@ class SampleStats:
     distinct_count: int = 0
     masked_counts: dict[str, int] = field(default_factory=dict)
     pattern_counts: dict[str, int] = field(default_factory=dict)
+    quantiles: dict[str, float] = field(default_factory=dict)
+    range_violations: int = 0
+    outlier_count: int = 0
 
 
 @dataclass(frozen=True)
@@ -224,6 +250,15 @@ class QueryStat:
     total_ms: float = 0.0
     mean_ms: float = 0.0
     rows: int = 0
+
+
+@dataclass(frozen=True)
+class QueryStatsResult:
+    """Query digest evidence plus explicit availability metadata."""
+
+    stats: tuple[QueryStat, ...] = ()
+    available: bool = True
+    reason: str = ""
 
 
 @dataclass(frozen=True)
@@ -273,6 +308,10 @@ def _sample_stats_from(raw: dict[str, object]) -> SampleStats:
     """Rebuild aggregate sample statistics from stored JSON."""
     masked = raw.get("masked_counts")
     patterns = raw.get("pattern_counts")
+    quantiles = raw.get("quantiles")
+    restored_quantiles = (
+        {str(key): _as_float(value) for key, value in quantiles.items()} if isinstance(quantiles, dict) else {}
+    )
     return SampleStats(
         table=str(raw.get("table", "")),
         column=str(raw.get("column", "")),
@@ -283,6 +322,9 @@ def _sample_stats_from(raw: dict[str, object]) -> SampleStats:
         pattern_counts={str(key): _as_int(value) for key, value in patterns.items()}
         if isinstance(patterns, dict)
         else {},
+        quantiles=restored_quantiles,
+        range_violations=_as_int(raw.get("range_violations")),
+        outlier_count=_as_int(raw.get("outlier_count")),
     )
 
 
@@ -346,13 +388,19 @@ class DatabaseConnector(ABC):
         """Return runtime statistics for a table."""
 
     @abstractmethod
-    async def sample_column(self, schema: str, table: str, column: str, limit: int) -> SampleStats:
+    async def sample_column(
+        self, schema: str, table: str, column: str, limit: int, config: SampleConfig | None = None
+    ) -> SampleStats:
         """Sample at most ``limit`` rows and return aggregate/masked statistics only."""
+
+    async def get_orphan_count(self, child_table: str, child_column: str, parent_table: str, parent_column: str) -> int:
+        """Return rows in the child table without a matching parent row."""
+        return 0
 
     @abstractmethod
     async def explain(self, query: str) -> ExplainResult:
         """Run EXPLAIN (never ANALYZE) on a caller-provided SELECT."""
 
     @abstractmethod
-    async def get_query_stats(self) -> list[QueryStat]:
-        """Return slow query digests from engine statistics."""
+    async def get_query_stats(self) -> QueryStatsResult:
+        """Return slow query digests with explicit availability metadata."""

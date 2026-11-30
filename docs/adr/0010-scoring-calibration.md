@@ -36,3 +36,11 @@ and `<30` critical.
 Adding a finding can never increase a score. Repeated instances of one rule still matter, but
 cannot dominate a category indefinitely. Historical scores from before this change are not
 comparable until scans are rerun.
+
+## Availability and scope
+
+`PERF001` and `PERF002` require engine digest evidence. When a connector cannot read that evidence,
+the scan records those rules in `analyzers_skipped` with a machine-readable reason instead of
+silently treating the performance category as clean. Maintenance rules remain threshold-scoped:
+small tables and fresh statistics do not produce `MNT` findings, so a healthy demo can score in the
+`85-100` band without suppressing rules or faking evidence.

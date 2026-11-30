@@ -13,6 +13,8 @@ from app.connectors.base import (
     DatabaseConnector,
     ExplainResult,
     QueryStat,
+    QueryStatsResult,
+    SampleConfig,
     SampleStats,
     SchemaSnapshotData,
     TableInfo,
@@ -22,6 +24,12 @@ from app.core.errors import AppError
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
+
+
+def _split_qualified(value: str, default_schema: str) -> tuple[str, str]:
+    schema, separator, table = value.partition(".")
+    return (schema, table) if separator else (default_schema, schema)
+
 
 _INDEX_COLUMNS = re.compile(r"\(([^)]*)\)")
 _FK_PARTS = re.compile(r"FOREIGN KEY \(([^)]*)\) REFERENCES\s+([^\s(]+)\s*\(([^)]*)\)", re.IGNORECASE)
@@ -274,7 +282,9 @@ class PostgresConnector(DatabaseConnector):
             last_analyze=str(row["last_analyze"]) if row["last_analyze"] else None,
         )
 
-    async def sample_column(self, schema: str, table: str, column: str, limit: int) -> SampleStats:
+    async def sample_column(
+        self, schema: str, table: str, column: str, limit: int, config: SampleConfig | None = None
+    ) -> SampleStats:
         """Sample at most ``limit`` values and return masked aggregates only."""
         capped = max(1, min(limit, self.spec.row_limit))
         query = sql.SQL("SELECT {column} AS value FROM {table} LIMIT {limit}").format(
@@ -287,7 +297,26 @@ class PostgresConnector(DatabaseConnector):
             rows = await cursor.fetchall()
         from app.services.sampling import summarize_sample
 
-        return summarize_sample(rows, schema=schema, table=table, column=column, limit=capped)
+        return summarize_sample(rows, schema=schema, table=table, column=column, limit=capped, config=config)
+
+    async def get_orphan_count(self, child_table: str, child_column: str, parent_table: str, parent_column: str) -> int:
+        """Count child rows without a matching parent using a read-only anti-join."""
+        child_schema, child_name = _split_qualified(child_table, self.spec.database)
+        parent_schema, parent_name = _split_qualified(parent_table, child_schema)
+        query = sql.SQL(
+            "SELECT COUNT(*) AS orphan_count FROM {child} AS c "
+            "LEFT JOIN {parent} AS p ON c.{child_column} = p.{parent_column} "
+            "WHERE c.{child_column} IS NOT NULL AND p.{parent_column} IS NULL"
+        ).format(
+            child=sql.Identifier(child_schema, child_name),
+            parent=sql.Identifier(parent_schema, parent_name),
+            child_column=sql.Identifier(child_column),
+            parent_column=sql.Identifier(parent_column),
+        )
+        async with await self._connect() as connection:
+            cursor = await connection.execute(query)
+            row = await cursor.fetchone()
+        return int(row["orphan_count"] if row else 0)
 
     async def explain(self, query: str) -> ExplainResult:
         """Run EXPLAIN (without ANALYZE) on a validated SELECT statement."""
@@ -302,7 +331,7 @@ class PostgresConnector(DatabaseConnector):
 
         return parse_explain_text(plan)
 
-    async def get_query_stats(self) -> list[QueryStat]:
+    async def get_query_stats(self) -> QueryStatsResult:
         """Read normalized digests from pg_stat_statements when available."""
         async with await self._connect() as connection:
             try:
@@ -315,7 +344,7 @@ class PostgresConnector(DatabaseConnector):
                 )
                 if await preload.fetchone() is None:
                     logger.info("pg_stat_statements_unavailable")
-                    return []
+                    return QueryStatsResult(available=False, reason="pg_stat_statements_not_preloaded")
                 cursor = await connection.execute(
                     """
                     SELECT queryid::text AS fingerprint, query, calls, total_exec_time AS total_ms,
@@ -328,10 +357,10 @@ class PostgresConnector(DatabaseConnector):
                 rows = await cursor.fetchall()
             except psycopg.Error:
                 logger.info("pg_stat_statements_unavailable")
-                return []
+                return QueryStatsResult(available=False, reason="pg_stat_statements_unavailable")
         from app.services.sql_guard import fingerprint
 
-        return [
+        stats = tuple(
             QueryStat(
                 fingerprint=fingerprint(str(row["query"]), "postgres"),
                 sample_text=str(row["query"])[:500],
@@ -341,4 +370,5 @@ class PostgresConnector(DatabaseConnector):
                 rows=int(row["rows"] or 0),
             )
             for row in rows
-        ]
+        )
+        return QueryStatsResult(stats=stats)

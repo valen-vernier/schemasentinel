@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
+import pymysql
 import pytest
 
 from app.connectors import postgres as postgres_module
-from app.connectors.base import ConnectionSpec, SchemaSnapshotData
+from app.connectors.base import ConnectionSpec, QueryStatsResult, SchemaSnapshotData
 from app.connectors.mysql import MySQLConnector
 from app.connectors.postgres import PostgresConnector
 from app.core.errors import AppError
@@ -201,7 +202,8 @@ async def test_postgres_connector_with_fake_connection(monkeypatch: pytest.Monke
     explained = await connector.explain("SELECT * FROM customers")
     assert explained.estimated_rows == 5
     queries = await connector.get_query_stats()
-    assert queries[0].calls == 3
+    assert queries.available
+    assert queries.stats[0].calls == 3
 
 
 @pytest.mark.asyncio
@@ -291,6 +293,10 @@ class _MySQLConnector(MySQLConnector):
             return [{"value": "one@example.com"}, {"value": None}]
         if "EXPLAIN" in text:
             return [{"table": "customers", "type": "ALL", "rows": 100}]
+        if "@@PERFORMANCE_SCHEMA" in text:
+            return [{"enabled": 1}]
+        if "SETUP_CONSUMERS" in text:
+            return [{"ENABLED": "YES"}]
         if "PERFORMANCE_SCHEMA" in text:
             return [
                 {
@@ -333,7 +339,21 @@ async def test_mysql_connector_with_fake_queries() -> None:
     explained = await connector.explain("SELECT * FROM customers")
     assert "ALL" in explained.node_types
     queries = await connector.get_query_stats()
-    assert queries[0].total_ms == 40.0
+    assert queries.available
+    assert queries.stats[0].total_ms == 40.0
+
+
+@pytest.mark.asyncio
+async def test_mysql_query_stats_reports_access_denied() -> None:
+    class _DeniedConnector(_MySQLConnector):
+        async def _query(self, statement: str, params: tuple[object, ...] = ()) -> list[dict[str, Any]]:
+            if "PERFORMANCE_SCHEMA" in statement.upper():
+                raise pymysql.MySQLError(1142, "access denied")
+            return await super()._query(statement, params)
+
+    connector = _DeniedConnector(ConnectionSpec("mysql", "localhost", 3306, "demo", "demo_ro", "pw"))
+    queries = await connector.get_query_stats()
+    assert queries == QueryStatsResult(available=False, reason="performance_schema_access_denied")
 
 
 @pytest.mark.asyncio

@@ -81,5 +81,5 @@ async def analyze_snapshot(
     _: None = Depends(require_role("analyst")),
 ) -> list[FindingDraftRead]:
     """Run enabled analyzers and return advisory finding drafts."""
-    drafts = await service.analyze(snapshot_id, uuid.UUID(context.org_id))
-    return [FindingDraftRead(**draft.to_dict()) for draft in drafts]
+    result = await service.analyze(snapshot_id, uuid.UUID(context.org_id))
+    return [FindingDraftRead(**draft.to_dict()) for draft in result.findings]

@@ -30,6 +30,7 @@ class ScanRead(ORMModel):
     progress: int
     score: float | None
     error: dict[str, object] | None
+    analyzers_skipped: list[dict[str, object]]
     started_at: datetime
     finished_at: datetime | None
 

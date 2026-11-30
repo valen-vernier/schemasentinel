@@ -44,6 +44,7 @@ class Scan(Base):
     progress: Mapped[int] = mapped_column(Integer, default=0)
     score: Mapped[float | None] = mapped_column(Numeric(5, 2), nullable=True)
     error: Mapped[dict[str, object] | None] = mapped_column(JsonDict, nullable=True)
+    analyzers_skipped: Mapped[list[dict[str, object]]] = mapped_column(JsonDict, default=list)
     triggered_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     started_at: Mapped[datetime] = mapped_column(default=lambda: datetime.now(UTC))
     finished_at: Mapped[datetime | None] = mapped_column(nullable=True)

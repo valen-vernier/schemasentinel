@@ -10,6 +10,7 @@ from app.connectors.base import (
     TableInfo,
     TableStats,
 )
+from app.services.analyzer_service import skipped_analyzers
 from app.services.explain_parser import parse_explain_text
 
 
@@ -58,6 +59,17 @@ def test_performance_rules_detect_all_problems() -> None:
             continue
         ids.update(finding.rule_id for finding in analyzer.run(_context()))
     assert ids == {f"PERF{index:03d}" for index in range(1, 6)}
+
+
+def test_query_stats_unavailable_reports_explicit_skips() -> None:
+    context = _context()
+    context.query_stats_available = False
+    context.query_stats_reason = "performance_schema_disabled"
+    analyzers = [analyzer for analyzer in get_analyzers("postgres") if analyzer.rule_id in {"PERF001", "PERF002"}]
+    assert [(item.rule_id, item.reason) for item in skipped_analyzers(context, analyzers)] == [
+        ("PERF001", "performance_schema_disabled"),
+        ("PERF002", "performance_schema_disabled"),
+    ]
 
 
 def test_maintenance_rules_detect_all_problems() -> None:

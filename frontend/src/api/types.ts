@@ -79,6 +79,7 @@ export interface Scan {
   progress: number;
   score: number | null;
   error: Record<string, unknown> | null;
+  analyzers_skipped: Record<string, unknown>[];
   started_at: string;
   finished_at: string | null;
 }

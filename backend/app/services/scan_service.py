@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from typing import cast
 
@@ -74,11 +74,12 @@ class ScanService:
                 scan.snapshot_id = snapshot.id
 
                 await self._advance(session, scan, "analyzing", 55)
-                drafts = await AnalyzerService(session).analyze(snapshot.id, scan.org_id)
+                analysis = await AnalyzerService(session).analyze(snapshot.id, scan.org_id)
 
                 await self._advance(session, scan, "scoring", 85)
-                self._persist_findings(session, scan.id, drafts)
-                result = compute_score(drafts)
+                self._persist_findings(session, scan.id, list(analysis.findings))
+                result = compute_score(analysis.findings)
+                scan.analyzers_skipped = [asdict(item) for item in analysis.skipped]
                 for category in result.categories:
                     session.add(
                         ScoreCategory(

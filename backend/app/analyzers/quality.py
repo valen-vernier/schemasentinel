@@ -22,7 +22,7 @@ class _ConfiguredRuleAnalyzer:
         for rule in context.quality_rules:
             if rule.rule_kind != self.rule_kind or not rule.enabled:
                 continue
-            metrics = context.quality_metrics.get(rule.object_ref)
+            metrics = context.quality_metrics.get(rule.name)
             findings.extend(validate_rule(context, rule, metrics))
         return findings
 

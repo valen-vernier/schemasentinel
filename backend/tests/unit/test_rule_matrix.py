@@ -250,7 +250,7 @@ def _quality_scenario(
         rule_kind=rule_kind,
         config=config,
     )
-    context = _context(quality_rules=(rule,), quality_metrics={object_ref: metrics})
+    context = _context(quality_rules=(rule,), quality_metrics={rule.name: metrics})
     return Scenario(context=context, rule=rule, metrics=metrics, validator=validator)
 
 

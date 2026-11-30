@@ -48,6 +48,8 @@ def test_snapshot_json_roundtrip() -> None:
             )
         },
         query_stats=(QueryStat(fingerprint="select-orders", sample_text="SELECT * FROM orders", calls=4),),
+        query_stats_available=False,
+        query_stats_reason="performance_schema_disabled",
         explain_plans=(ExplainResult(plan_text="Seq Scan on orders", node_types=("Seq Scan",), estimated_rows=1000),),
     )
     rebuilt = SchemaSnapshotData.from_json(snapshot.to_json())
@@ -58,6 +60,8 @@ def test_snapshot_json_roundtrip() -> None:
     assert rebuilt.table_stats["public.orders"].row_count == 1000
     assert rebuilt.samples["public.orders.total"].distinct_count == 80
     assert rebuilt.query_stats[0].fingerprint == "select-orders"
+    assert rebuilt.query_stats_available is False
+    assert rebuilt.query_stats_reason == "performance_schema_disabled"
     assert rebuilt.explain_plans[0].node_types == ("Seq Scan",)
 
 

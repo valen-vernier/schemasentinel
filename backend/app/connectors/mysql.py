@@ -16,6 +16,8 @@ from app.connectors.base import (
     ForeignKeyInfo,
     IndexInfo,
     QueryStat,
+    QueryStatsResult,
+    SampleConfig,
     SampleStats,
     SchemaSnapshotData,
     TableInfo,
@@ -254,7 +256,9 @@ class MySQLConnector(DatabaseConnector):
             last_analyze=str(status_row.get("Check_time")) if status_row.get("Check_time") else None,
         )
 
-    async def sample_column(self, schema: str, table: str, column: str, limit: int) -> SampleStats:
+    async def sample_column(
+        self, schema: str, table: str, column: str, limit: int, config: SampleConfig | None = None
+    ) -> SampleStats:
         """Sample at most ``limit`` values, returning masked aggregates only."""
         from app.services.identifier import quote_identifier
         from app.services.sampling import summarize_sample
@@ -262,7 +266,27 @@ class MySQLConnector(DatabaseConnector):
         capped = max(1, min(limit, self.spec.row_limit))
         identifier = f"{quote_identifier(schema)}.{quote_identifier(table)}"
         rows = await self._query(f"SELECT {quote_identifier(column)} AS value FROM {identifier} LIMIT {capped}")
-        return summarize_sample(rows, schema=schema, table=table, column=column, limit=capped)
+        return summarize_sample(rows, schema=schema, table=table, column=column, limit=capped, config=config)
+
+    async def get_orphan_count(self, child_table: str, child_column: str, parent_table: str, parent_column: str) -> int:
+        """Count child rows without a matching parent using a read-only anti-join."""
+        from app.services.identifier import quote_identifier
+
+        child_schema, _, child_name = child_table.partition(".")
+        if not child_name:
+            child_schema, child_name = self.spec.database, child_schema
+        parent_schema, _, parent_name = parent_table.partition(".")
+        if not parent_name:
+            parent_schema, parent_name = child_schema, parent_schema
+        child = f"{quote_identifier(child_schema)}.{quote_identifier(child_name)}"
+        parent = f"{quote_identifier(parent_schema)}.{quote_identifier(parent_name)}"
+        rows = await self._query(
+            f"SELECT COUNT(*) AS orphan_count FROM {child} AS c "
+            f"LEFT JOIN {parent} AS p ON c.{quote_identifier(child_column)} = p.{quote_identifier(parent_column)} "
+            f"WHERE c.{quote_identifier(child_column)} IS NOT NULL "
+            f"AND p.{quote_identifier(parent_column)} IS NULL"
+        )
+        return int(rows[0].get("orphan_count", 0) if rows else 0)
 
     async def explain(self, query: str) -> ExplainResult:
         """Run EXPLAIN (without ANALYZE) on a validated SELECT."""
@@ -274,24 +298,35 @@ class MySQLConnector(DatabaseConnector):
         plan = "\n".join(str(row) for row in rows)
         return parse_explain_text(plan)
 
-    async def get_query_stats(self) -> list[QueryStat]:
+    async def get_query_stats(self) -> QueryStatsResult:
         """Read normalized digests from performance_schema when available."""
         from app.services.sql_guard import fingerprint
 
         try:
+            preflight = await self._query("SELECT @@performance_schema AS enabled")
+            if not preflight or int(preflight[0].get("enabled") or 0) != 1:
+                return QueryStatsResult(available=False, reason="performance_schema_disabled")
+            consumers = await self._query(
+                "SELECT ENABLED FROM performance_schema.setup_consumers WHERE NAME = 'statements_digest'"
+            )
+            if not consumers or str(consumers[0].get("ENABLED", "")).upper() not in {"YES", "ON", "1"}:
+                return QueryStatsResult(available=False, reason="statements_digest_consumer_disabled")
             rows = await self._query(
                 """
                 SELECT DIGEST_TEXT AS query, COUNT_STAR AS calls, SUM_TIMER_WAIT AS total_wait,
                        AVG_TIMER_WAIT AS mean_wait, SUM_ROWS_EXAMINED AS rows_examined
                 FROM performance_schema.events_statements_summary_by_digest
-                WHERE DIGEST_TEXT IS NOT NULL
+                WHERE SCHEMA_NAME = %s AND DIGEST_TEXT LIKE 'SELECT %%'
                 ORDER BY SUM_TIMER_WAIT DESC LIMIT 100
-                """
+                """,
+                (self.spec.database,),
             )
-        except pymysql.MySQLError:
+        except pymysql.MySQLError as exc:
             logger.info("performance_schema_digests_unavailable")
-            return []
-        return [
+            denied = exc.args[0] in {1044, 1142}
+            reason = "performance_schema_access_denied" if denied else "performance_schema_unavailable"
+            return QueryStatsResult(available=False, reason=reason)
+        stats = tuple(
             QueryStat(
                 fingerprint=fingerprint(str(row["query"]), "mysql"),
                 sample_text=str(row["query"])[:500],
@@ -301,4 +336,5 @@ class MySQLConnector(DatabaseConnector):
                 rows=int(row["rows_examined"] or 0),
             )
             for row in rows
-        ]
+        )
+        return QueryStatsResult(stats=stats)

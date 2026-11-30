@@ -11,6 +11,14 @@ Conventions:
 - Evidence stores counts, patterns and masked examples only. Raw sampled values are never written to metadata, logs or reports.
 - User-facing titles, descriptions and recommendations are Spanish (es-AR) strings in the analyzer modules; the descriptions below are developer-facing English summaries.
 
+## Scoring and availability
+
+- Category caps sum to 100: `design=20`, `indexes=20`, `data_quality=15`, `pii=15`, `performance=15`, `maintenance=15`.
+- Health bands are `85-100` healthy, `70-84` moderate, `50-69` weak, `30-49` heavily problematic and `<30` critical.
+- `PERF001` and `PERF002` are skipped, not reported as clean, when query-digest evidence is unavailable. Each skipped rule is persisted in `scans.analyzers_skipped` with `rule_id`, `category`, `analyzer` and a machine-readable `reason`.
+- Maintenance rules apply only when size, dead-row, vacuum or statistics thresholds are met. Small clean demo tables intentionally emit no `MNT` findings.
+- The clean demo databases are seeded to remain inside the healthy band; the flawed demo databases are seeded to exercise the cataloged IDs and demonstrate calibrated penalties.
+
 ## Índices (IDX)
 
 | ID | Categoría | Gravedad | Motores | Qué detecta | Evidencia | Recomendación | SQL sugerido |

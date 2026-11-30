@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from typing import cast
 
 from sqlalchemy import select
@@ -10,6 +11,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.analyzers.base import (
     SEVERITY_ORDER,
+    AnalysisResult,
+    Analyzer,
+    AnalyzerSkip,
     Engine,
     FindingDraft,
     QualityRuleSpec,
@@ -23,6 +27,20 @@ from app.core.errors import AppError
 from app.models.governance import QualityRule, RuleConfig
 from app.models.scan import Snapshot
 from app.quality.validators import build_quality_metrics
+
+_QUERY_STATS_RULES = frozenset({"PERF001", "PERF002"})
+
+
+def skipped_analyzers(context: ScanContext, analyzers: Sequence[Analyzer]) -> tuple[AnalyzerSkip, ...]:
+    """Return analyzers that cannot run because query-digest evidence is unavailable."""
+    if context.query_stats_available:
+        return ()
+    reason = context.query_stats_reason or "query_stats_unavailable"
+    return tuple(
+        AnalyzerSkip(rule_id=analyzer.rule_id, reason=reason)
+        for analyzer in analyzers
+        if analyzer.rule_id in _QUERY_STATS_RULES
+    )
 
 
 class AnalyzerService:
@@ -66,8 +84,8 @@ class AnalyzerService:
             for row in rows.all()
         )
 
-    async def analyze(self, snapshot_id: uuid.UUID, org_id: uuid.UUID) -> list[FindingDraft]:
-        """Return prioritized finding drafts for one snapshot."""
+    async def analyze(self, snapshot_id: uuid.UUID, org_id: uuid.UUID) -> AnalysisResult:
+        """Return prioritized finding drafts and explicit analyzer skips for one snapshot."""
         snapshot = await self.session.get(Snapshot, snapshot_id)
         if snapshot is None or snapshot.org_id != org_id:
             raise AppError(404, "snapshot_not_found", "Snapshot not found.")
@@ -87,12 +105,19 @@ class AnalyzerService:
             table_stats=table_stats,
             samples=samples,
             query_stats=data.query_stats,
+            query_stats_available=data.query_stats_available,
+            query_stats_reason=data.query_stats_reason,
             explain_plans=data.explain_plans,
-            quality_metrics=build_quality_metrics(quality_rules, samples, table_stats),
+            quality_metrics=build_quality_metrics(quality_rules, samples, table_stats, data.quality_evidence),
             settings=settings,
             quality_rules=quality_rules,
         )
+        analyzers = get_analyzers(context.engine, settings)
+        skipped = skipped_analyzers(context, analyzers)
+        skipped_ids = {item.rule_id for item in skipped}
         drafts: list[FindingDraft] = []
-        for analyzer in get_analyzers(context.engine, settings):
-            drafts.extend(analyzer.run(context))
-        return sorted(drafts, key=lambda item: (SEVERITY_ORDER[item.severity], item.rule_id, item.object_ref))
+        for analyzer in analyzers:
+            if analyzer.rule_id not in skipped_ids:
+                drafts.extend(analyzer.run(context))
+        ordered = sorted(drafts, key=lambda item: (SEVERITY_ORDER[item.severity], item.rule_id, item.object_ref))
+        return AnalysisResult(findings=tuple(ordered), skipped=skipped)

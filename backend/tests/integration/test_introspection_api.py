@@ -13,7 +13,8 @@ from app.connectors.base import (
     ConnectionTest,
     DatabaseConnector,
     ExplainResult,
-    QueryStat,
+    QueryStatsResult,
+    SampleConfig,
     SampleStats,
     SchemaSnapshotData,
     TableInfo,
@@ -47,14 +48,16 @@ class FakeConnector(DatabaseConnector):
     async def get_table_stats(self, schema: str, table: str) -> TableStats:
         return TableStats(schema=schema, table=table, row_count=10)
 
-    async def sample_column(self, schema: str, table: str, column: str, limit: int) -> SampleStats:
+    async def sample_column(
+        self, schema: str, table: str, column: str, limit: int, config: SampleConfig | None = None
+    ) -> SampleStats:
         return SampleStats(table=f"{schema}.{table}", column=column, sampled_rows=1)
 
     async def explain(self, query: str) -> ExplainResult:
         return ExplainResult("Seq Scan", ("Seq Scan",), 10)
 
-    async def get_query_stats(self) -> list[QueryStat]:
-        return []
+    async def get_query_stats(self) -> QueryStatsResult:
+        return QueryStatsResult()
 
 
 @pytest.fixture
