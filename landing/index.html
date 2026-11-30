@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="es-AR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SchemaSentinel — Auditorías de bases de datos en español</title>
+    <meta
+      name="description"
+      content="Auditorías de salud, calidad y gobernanza de PostgreSQL y MySQL por conexión de solo lectura, con informes en español y SQL sugerido que nunca se ejecuta."
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="wrap header-inner">
+        <a class="brand" href="#top">SchemaSentinel</a>
+        <nav aria-label="Navegación principal">
+          <a href="#paquetes">Paquetes</a>
+          <a href="#como-funciona">Cómo funciona</a>
+          <a href="https://github.com/valen-vernier/schemasentinel">Repositorio</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="top">
+      <section class="hero">
+        <div class="wrap">
+          <p class="eyebrow">PostgreSQL y MySQL · solo lectura · informes en español</p>
+          <h1>Saber qué le pasa a tu base de datos, y poder explicarlo.</h1>
+          <p class="lead">
+            SchemaSentinel convierte una conexión de solo lectura en una auditoría repetible:
+            score por categoría, hallazgos priorizados, evidencia enmascarada y SQL sugerido.
+            El SQL se muestra como texto: nunca se ejecuta automáticamente.
+          </p>
+          <p class="cta-row">
+            <a class="button" href="https://github.com/valen-vernier/schemasentinel">Ver el código</a>
+            <a class="button secondary" href="https://github.com/valen-vernier/schemasentinel/blob/master/docs/samples/postgres_flawed_report.pdf">
+              Ver informe de ejemplo (PDF)
+            </a>
+          </p>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="resultados">
+        <div class="wrap">
+          <h2 id="resultados">Antes / después, con datos sintéticos</h2>
+          <p>
+            Resultados de la demo verificada en CI. Las cifras y su origen están en
+            <a href="https://github.com/valen-vernier/schemasentinel/blob/master/docs/PROJECT_FACTS.md">PROJECT_FACTS.md</a>.
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Motor</th>
+                  <th scope="col">Base con defectos</th>
+                  <th scope="col">Base limpia</th>
+                  <th scope="col">Hallazgos (con defectos → limpia)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">PostgreSQL</th>
+                  <td>23.40</td>
+                  <td>100.00</td>
+                  <td>104 → 0</td>
+                </tr>
+                <tr>
+                  <th scope="row">MySQL</th>
+                  <td>35.65</td>
+                  <td>100.00</td>
+                  <td>80 → 0</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="section alt" id="paquetes" aria-labelledby="paquetes-title">
+        <div class="wrap">
+          <h2 id="paquetes-title">Paquetes sugeridos</h2>
+          <p class="note">
+            Precios sugeridos en USD, no cotizaciones firmes. Ajustar por conexiones, volumen, entorno y SLA.
+          </p>
+          <div class="cards">
+            <article class="card">
+              <h3>Auditoría</h3>
+              <p>Una conexión, escaneo de solo lectura, informe PDF en español y revisión. Entrega objetivo: 48 h.</p>
+              <p class="price">USD 250–600</p>
+            </article>
+            <article class="card">
+              <h3>Auditoría + remediación</h3>
+              <p>Acompañamiento para aplicar correcciones revisadas por el dueño de la base.</p>
+              <p class="price">USD 600–1800 <span>o USD 20–35/h</span></p>
+            </article>
+            <article class="card">
+              <h3>Monitoreo mensual</h3>
+              <p>Escaneos programados, tendencias de score y alertas por umbral.</p>
+              <p class="price">USD 60–150 <span>por base/mes</span></p>
+            </article>
+            <article class="card">
+              <h3>Self-hosted</h3>
+              <p>Despliegue on-premise del núcleo MIT con instalación asistida.</p>
+              <p class="price">USD 400–1000</p>
+            </article>
+            <article class="card">
+              <h3>White-label</h3>
+              <p>Entregables con marca propia para agencias y consultoras.</p>
+              <p class="price">USD 800–2000</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="como-funciona" aria-labelledby="pasos">
+        <div class="wrap">
+          <h2 id="pasos">Cómo funciona</h2>
+          <ol class="steps">
+            <li><strong>Preparar acceso.</strong> Crear el rol <code>sentinel_ro</code> con el script de seguridad.</li>
+            <li><strong>Registrar la conexión.</strong> El conector verifica permisos y aplica timeouts y límites de filas.</li>
+            <li><strong>Escanear.</strong> Las reglas analizan índices, diseño, calidad de datos, PII, rendimiento y mantenimiento.</li>
+            <li><strong>Leer el informe.</strong> HTML, PDF o XLSX con severidad, evidencia enmascarada y SQL sugerido.</li>
+            <li><strong>Priorizar.</strong> El dueño de la base decide qué aplicar; SchemaSentinel nunca ejecuta el SQL.</li>
+          </ol>
+          <p>
+            Detalles: <a href="https://github.com/valen-vernier/schemasentinel/blob/master/docs/SECURITY.md">modelo de seguridad</a>,
+            <a href="https://github.com/valen-vernier/schemasentinel/blob/master/docs/RULES_CATALOG.md">catálogo de reglas</a> y
+            <a href="https://github.com/valen-vernier/schemasentinel/blob/master/docs/samples/README.md">informes de ejemplo</a>.
+          </p>
+        </div>
+      </section>
+
+      <section class="section alt" aria-labelledby="hechos">
+        <div class="wrap">
+          <h2 id="hechos">Datos verificables</h2>
+          <ul class="facts">
+            <li><strong>40</strong> IDs de regla catalogados · <strong>36</strong> plugins registrados.</li>
+            <li><strong>158</strong> tests backend por omisión + <strong>8</strong> de integración Docker · <strong>4</strong> tests frontend.</li>
+            <li><strong>84.24%</strong> de cobertura combinada en CI.</li>
+            <li><strong>7</strong> jobs de CI: backend, integration, coverage, frontend, docker, smoke y secrets.</li>
+            <li>Licencia <strong>MIT</strong>.</li>
+          </ul>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <p>
+          SchemaSentinel ·
+          <a href="https://github.com/valen-vernier/schemasentinel">GitHub</a> ·
+          <a href="https://github.com/valen-vernier/schemasentinel/blob/master/docs/COMMERCIAL.md">Material comercial</a>
+        </p>
+        <p class="note">Los datos de demostración son sintéticos y no contienen información personal real.</p>
+      </div>
+    </footer>
+  </body>
+</html>
