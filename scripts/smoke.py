@@ -232,6 +232,40 @@ def wait_for_compose_health(required_services: set[str], timeout_seconds: int) -
     fail(f"Timed out waiting for compose health: {last_status}")
 
 
+def wait_for_postgres_preload(service: str, database: str, timeout_seconds: int) -> None:
+    """Wait until a demo PostgreSQL server starts with pg_stat_statements preloaded."""
+    deadline = time.time() + timeout_seconds
+    last_value = "no response"
+    while time.time() < deadline:
+        try:
+            completed = run_command(
+                [
+                    "docker",
+                    "compose",
+                    "exec",
+                    "-T",
+                    service,
+                    "psql",
+                    "-U",
+                    "demo",
+                    "-d",
+                    database,
+                    "-tAc",
+                    "SHOW shared_preload_libraries",
+                ],
+                timeout=30,
+            )
+            last_value = completed.stdout.strip()
+            if "pg_stat_statements" in last_value:
+                log(f"{service} pg_stat_statements preloaded")
+                return
+        except SmokeError as exc:
+            last_value = str(exc)
+        log(f"Waiting for {service} pg_stat_statements preload: {last_value}")
+        time.sleep(POLL_INTERVAL_SECONDS)
+    fail(f"Timed out waiting for {service} pg_stat_statements preload: {last_value}")
+
+
 def wait_for_http_health(url: str, timeout_seconds: int) -> None:
     """Poll an HTTP health endpoint until it returns 200."""
     deadline = time.time() + timeout_seconds
@@ -525,6 +559,19 @@ def assert_clean_scan(scan_id: str, findings: list[dict[str, Any]]) -> None:
     log(f"Clean scan {scan_id} has zero performance findings")
 
 
+def assert_performance_analyzers_evaluated(scan_id: str, statuses: list[dict[str, Any]]) -> None:
+    """Assert that both digest-based performance rules produced evidence."""
+    rule_ids = {
+        str(item.get("rule_id"))
+        for item in statuses
+        if str(item.get("status", "not_analyzed")) == "not_analyzed"
+        and str(item.get("rule_id")) in {"PERF001", "PERF002"}
+    }
+    if rule_ids:
+        fail(f"Scan {scan_id} skipped digest rules: {', '.join(sorted(rule_ids))}")
+    log(f"Scan {scan_id} evaluated PERF001 and PERF002")
+
+
 def assert_required_dq_rules(findings: list[dict[str, Any]]) -> None:
     """Assert that every cataloged data-quality rule fired in a flawed scan."""
     emitted = {str(item.get("rule_id")) for item in findings}
@@ -724,6 +771,8 @@ def main(argv: list[str]) -> int:
         if not args.no_start:
             docker_compose_up()
         wait_for_compose_health(REQUIRED_COMPOSE_SERVICES, args.timeout)
+        wait_for_postgres_preload("demo-postgres", "demo", args.timeout)
+        wait_for_postgres_preload("demo-postgres-clean", "demo_clean", args.timeout)
         wait_for_http_health(f"{base_url}/health", args.timeout)
 
         token, org_id = register_user(base_url)
@@ -811,6 +860,7 @@ def main(argv: list[str]) -> int:
             scan = poll_scan(base_url, token, scan_id, SCAN_TIMEOUT_SECONDS)
             findings = get_findings(base_url, token, scan_id)
             analyzer_status = get_analyzer_status(base_url, token, scan_id)
+            assert_performance_analyzers_evaluated(scan_id, analyzer_status)
             if variant == "clean":
                 score_min, score_max = CLEAN_SCORE_MIN, 100.0
                 assert_clean_scan(scan_id, findings)

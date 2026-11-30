@@ -16,6 +16,7 @@ BEGIN
 END
 $$;
 
+ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements';
 CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
 GRANT SELECT ON pg_stat_statements TO demo_ro;
 

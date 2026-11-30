@@ -92,4 +92,4 @@ When running from the host, replace `/docker-entrypoint-initdb.d/01_schema.sql` 
 | Low/high cardinality anomalies | `settings.setting_value` and `audit_events.action` are constant; `customers.status_txt` and `employees.status_txt` are constant; `products.sku` is unique/high cardinality; `products.color` is almost always `Black`. |
 | Junk table | `legacy_notes_dump` has no key, no relationships and no conventional timestamps. |
 
-PostgreSQL additionally creates `pg_stat_statements` when the image provides it; failures are caught so initialization continues. MySQL requires no plugin.
+PostgreSQL additionally enables `pg_stat_statements` via `ALTER SYSTEM` during initialization and creates the extension for the read-only role; the smoke test waits for the final server to report the preload before running workloads. MySQL requires no plugin.

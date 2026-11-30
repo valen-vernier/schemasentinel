@@ -39,6 +39,7 @@ SELECT 1 + n % 12, (10 + n)::numeric
 FROM generate_series(1, 20) AS series(n);
 
 CREATE USER demo_ro WITH PASSWORD 'demo_ro';
+ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements';
 CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
 GRANT SELECT ON pg_stat_statements TO demo_ro;
 GRANT CONNECT ON DATABASE demo_clean TO demo_ro;
