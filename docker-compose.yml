@@ -33,7 +33,7 @@ services:
       DATABASE_URL: postgresql+psycopg://sentinel:sentinel@metadata-db:5432/sentinel
       REDIS_URL: redis://redis:6379/0
       JWT_SECRET: ${JWT_SECRET:-dev-only-secret-set-JWT_SECRET-in-production}
-      SENTINEL_FERNET_KEYS: ${SENTINEL_FERNET_KEYS:-}
+      SENTINEL_FERNET_KEYS: ${SENTINEL_FERNET_KEYS:-dev-local:3epBTlAo1mdUKiYYTZ-cU7f5tgKncI_79KtoNYphAh4=}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
       TARGET_HOST_ALLOWLIST: ${TARGET_HOST_ALLOWLIST:-127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,demo-postgres,demo-mysql}
       TARGET_HOST_DENYLIST: ${TARGET_HOST_DENYLIST:-169.254.169.254}
@@ -58,7 +58,7 @@ services:
       DATABASE_URL: postgresql+psycopg://sentinel:sentinel@metadata-db:5432/sentinel
       REDIS_URL: redis://redis:6379/0
       JWT_SECRET: ${JWT_SECRET:-dev-only-secret-set-JWT_SECRET-in-production}
-      SENTINEL_FERNET_KEYS: ${SENTINEL_FERNET_KEYS:-}
+      SENTINEL_FERNET_KEYS: ${SENTINEL_FERNET_KEYS:-dev-local:3epBTlAo1mdUKiYYTZ-cU7f5tgKncI_79KtoNYphAh4=}
     depends_on:
       metadata-db:
         condition: service_healthy
